@@ -26,7 +26,7 @@ function changed(what) {
   if (what === 'slides') show.set(D.live.slides.value || []);
   draw();
 }
-const go = (screen) => () => { S.screen = screen; S.dialog = null; S.removing = false; S.paused = false; if (screen === 'week') S.from = null; draw(); };
+const go = (screen) => () => { document.getElementById('note')?.remove(); S.screen = screen; S.dialog = null; S.removing = false; S.paused = false; if (screen === 'week') S.from = null; draw(); };
 const close = () => { S.dialog = null; draw(); };
 const dialog = (d) => { S.dialog = d; draw(); };
 function wake() { S.nightNow = false; S.touched = Date.now(); S.screen = 'home'; S.dialog = null; draw(); }
@@ -61,8 +61,8 @@ function draw() {
   show.run(!dark && (home || full) && !S.paused);
   if (dark) {
     S.dialog = null;
-    const [a, b] = clock(t.time), k = t.mins % 10; // drifts a little so it never marks the screen
-    night.replaceChildren(h('span', { class: 'big' }, a), h('span', { class: 'day' }, longDay(t.date) + (b ? ', ' + b : '')));
+    const [a] = clock(t.time), k = t.mins % 10; // drifts a little so it never marks the screen
+    night.replaceChildren(h('span', { class: 'big' }, a), h('span', { class: 'day' }, longDay(t.date)));
     night.style.transform = `translate(${(k - 5) * 8}px, ${((k * 3) % 10 - 5) * 8}px)`;
     body.replaceChildren(); layer.replaceChildren(); drawnDialog = null;
     return;
@@ -88,7 +88,7 @@ function drawRail() {
 }
 async function setting(o) { Object.assign(D.s, o); redraw(); await tryPost('settings', o); }
 async function tryPost(path, data) { try { await api(path, data); D.check(); return true; } catch (e) { note(e.message); return false; } }
-function note(text) { const n = h('div', { id: 'note', role: 'alert' }, text); document.getElementById('note')?.remove(); stage.append(n); setTimeout(() => n.remove(), 6000); }
+function note(text) { const n = h('div', { id: 'note', role: 'alert' }, text); document.getElementById('note')?.remove(); stage.append(n); setTimeout(() => n.remove(), 4000); }
 
 // --- small parts
 const clockText = (t) => clock(t.time)[0];
@@ -278,14 +278,14 @@ function eventSheet(e, start) {
       const lens = f.all ? [1, 2, 3, 7].map((n) => [n * 1440, n === 1 ? '1 day' : n + ' days']) : [30, 60, 120, 180].map((n) => [n, lengthText(n)]);
       if (!lens.some(([n]) => n === f.minutes)) lens.unshift([f.minutes, f.all ? `${f.minutes / 1440} days` : lengthText(f.minutes)]);
       return [['Calendar', ...(e?.repeats ? cals.filter((c) => c.key === e.cal) : cals).map((c) => chip(c.name, f.cal === c.key, set({ cal: c.key }), c.color))],
-        ['Day', round('Earlier days', 'left', () => { base = plus(base, -7); again(); }, 'small'), ...Array.from({ length: 7 }, (_, i) => plus(base, i)).map((d) => chip(d === t.date ? 'Today' : say(d, { weekday: 'short', ...(d.slice(0, 7) !== t.date.slice(0, 7) || i0(d) ? { month: 'short' } : {}), day: 'numeric' }).replace(',', ''), f.date === d, set({ date: d }))), round('Later days', 'right', () => { base = plus(base, 7); again(); }, 'small')],
+        ['Day', round('Earlier days', 'left', () => { base = plus(base, -7); again(); }, 'small'), ...Array.from({ length: 7 }, (_, i) => plus(base, i)).map((d) => chip(dayChip(d, t), f.date === d, set({ date: d }))), round('Later days', 'right', () => { base = plus(base, 7); again(); }, 'small')],
         ['Time', chip('All day', f.all, () => { f.all = !f.all; f.minutes = f.all ? 1440 : 60; again(); }), chip('− 1 hour', false, step(-60)), chip('− 15 min', false, step(-15)), chip(when(f.time), !f.all, () => { if (f.all) { f.all = false; f.minutes = 60; again(); } }), chip('+ 15 min', false, step(15)), chip('+ 1 hour', false, step(60))],
         ['Length', ...lens.map(([n, l]) => chip(l, f.minutes === n, set({ minutes: n })))],
         !e && ['Repeat', ...[['never', 'Never'], ['daily', 'Every day'], ['weekly', 'Every week'], ['monthly', 'Every month']].map(([k, l]) => chip(l, f.repeat === k, set({ repeat: k })))]];
     },
     save: async (title) => { await api(e ? 'calendar/change' : 'calendar/add', { id: e?.id, repeats: e?.repeats, cal: f.cal, title, date: f.date, time: f.all ? null : f.time, minutes: f.minutes, all_day: f.all, repeat: f.repeat }); close(); } });
 }
-const i0 = (d) => d.slice(8) === '01';
+const dayChip = (d, t) => (d === t.date ? 'Today' : `${say(d, { weekday: 'short' })} ${d.slice(0, 7) === t.date.slice(0, 7) ? '' : say(d, { month: 'short' }) + ' '}${+d.slice(8)}`);
 function itemSheet(list) {
   let ui;
   ui = sheet({ title: 'Add to a list', hint: 'What do you need?', ok: 'Add',

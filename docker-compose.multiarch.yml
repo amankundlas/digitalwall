@@ -1,0 +1,6 @@
+# Only for building one image that runs on both a PC and a Raspberry Pi. See the README.
+services:
+  frame:
+    build:
+      context: .
+      platforms: [linux/amd64, linux/arm64]

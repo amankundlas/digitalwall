@@ -1,0 +1,5 @@
+*
+!app
+!config/config.example.yaml
+!requirements.txt
+**/__pycache__
