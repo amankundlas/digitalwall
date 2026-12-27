@@ -49,16 +49,15 @@ You do this once, with one Google account. It covers every account in the family
 1. Open <https://console.cloud.google.com>, create a project, and turn on the **Google Calendar API**.
 2. Open **Google Auth Platform**. Choose **External** as the audience, then **Publish app** so it says **In production**. In "Testing", Google signs you out every 7 days.
 3. Under **Clients**, create a client of type **Desktop app**. Put its ID and secret in `.env`, and set `FRAME_PIN`.
-4. Add a calendar for each account to `config.yaml`, then run `docker compose up -d`:
-   ```yaml
-   calendars:
-     - {name: Mom, color: "#F2C14E", type: google, account: mom}
-     - {name: Dad, color: "#74B9F5", type: google, account: dad}
-   ```
-5. On a computer, open `http://<frame address>:8080/setup` and sign in to each account. Google warns that the app is not verified. It is your own app, so choose **Advanced**, then continue. At the end the browser may say the page can't be reached. Copy that page's address into the box on the setup page.
-6. The setup page then lists every calendar in that account. To show more than the main one, add another line with its `calendar_id`.
+4. Set `demo: false` in `config.yaml`, then run `docker compose up -d`.
+5. On a computer, open `http://<frame address>:8080/setup`. For each account, type a nickname such as Mom and sign in. Google warns that the app is not verified. It is your own app, so choose **Advanced**, then continue. At the end the browser may say the page can't be reached. Copy that page's address into the box on the setup page.
+6. The account's main calendar appears on the frame under its nickname. The setup page also lists its other calendars, each with a line to copy into `config.yaml`. Run `docker compose restart` after adding any.
 
 The frame can add and change events but has no way to delete them. Changing a repeating event changes that day only. Add `edit: false` to a calendar to make it view-only.
+
+### People and lists
+
+Anyone at home can add a person with their own chore list on the **Chores** screen, and a list on the **Lists** screen, from the wall or a phone. Those can be removed there too. The ones in `config.yaml` can only be changed there.
 
 ### iCloud, Outlook and other links (view-only)
 

@@ -142,9 +142,9 @@ h3 { font-size: 21px; line-height: 30px; font-weight: 600; color: var(--soft); m
 .lists .soft, .jobs .soft { font-size: 24px; line-height: 34px; }
 .two { display: flex; gap: 54px; }
 .two > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 26px; }
-.side { width: 420px; flex: none; display: flex; flex-direction: column; gap: 22px; }
-.side section { flex: 1; min-height: 0; }
-.people { flex: 1; min-height: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 20px; }
+.side { width: 420px; flex: none; display: flex; flex-direction: column; gap: 22px; overflow-y: auto; scrollbar-width: none; }
+.side section { flex: 1; min-height: 220px; }
+.people { flex: 1; min-height: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(300px, 1fr); gap: 20px; overflow-x: auto; scrollbar-width: none; }
 .people section { min-height: 0; border-radius: 24px; overflow: hidden; background: var(--card); display: flex; flex-direction: column; }
 .people .top { background: var(--c); color: var(--on); padding: 20px 28px; display: flex; align-items: baseline; justify-content: space-between; }
 .people h2 { font-size: 38px; line-height: 46px; }
@@ -260,6 +260,7 @@ h3 { font-size: 21px; line-height: 30px; font-weight: 600; color: var(--soft); m
 .phone .person { border-radius: 18px; background: var(--card); overflow: hidden; }
 .phone .person .top { background: var(--c); color: var(--on); padding: 9px 16px; display: flex; justify-content: space-between; font-weight: 700; }
 .phone .person .jobs { overflow: visible; display: block; padding: 6px 16px; }
+.phone .link { min-height: 44px; padding-right: 16px; color: var(--soft); font-size: 16px; font-weight: 600; text-decoration: underline; }
 .phone .food { width: 100%; padding: 15px 14px; border-radius: 16px; background: var(--card); display: flex; gap: 14px; }
 .phone .food b { width: 62px; flex: none; }
 
@@ -270,6 +271,9 @@ h3 { font-size: 21px; line-height: 30px; font-weight: 600; color: var(--soft); m
 .setup section { padding: 22px 24px; border-radius: 20px; background: var(--card); display: flex; flex-direction: column; gap: 14px; align-items: flex-start; }
 .setup input { width: 100%; height: 50px; padding: 0 16px; border: 2px solid var(--soft); border-radius: 14px; background: var(--bg); color: var(--ink); font: 500 17px 'Hanken Grotesk', system-ui, sans-serif; }
 .setup button, .setup a.go { padding: 12px 22px; border-radius: 14px; background: var(--accent); color: #1E1B24; font-weight: 700; text-decoration: none; }
+.setup form { width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 14px; }
+.setup form p { display: none; }
+.setup button.plain { background: none; color: var(--ink); text-decoration: underline; padding-left: 0; }
 .setup code { font-size: 15px; overflow-wrap: anywhere; user-select: all; }
 .setup ol { margin: 0; padding-left: 24px; }
 .setup table { width: 100%; border-collapse: collapse; }

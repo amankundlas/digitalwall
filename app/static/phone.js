@@ -62,19 +62,35 @@ function eventForm(e) {
   open(() => [formHead(e ? (e.repeats ? 'Change this day' : 'Change event') : 'Add event'), h('form', { onsubmit: save }, title, h('div', { class: 'wrap' }, (e?.repeats ? cals.filter((c) => c.key === e.cal) : cals).map((c) => chip(c.name, f.cal === c.key, () => { f.cal = c.key; draw(true); }, c.color))),
     h('div', { class: 'half' }, h('label', null, 'Day', date), f.all ? h('label', null, 'How long', span) : h('label', null, 'Time', time)), h('div', { class: 'wrap' }, chip('All day', f.all, () => { f.all = !f.all; draw(true); })), h('div', { class: 'half' }, !f.all && h('label', null, 'Length', len), !e && h('label', null, 'Repeat', rep)), h('button', { class: 'primary', type: 'submit' }, 'Save'))]);
 }
+const ask = (title, text, ok, act) => open(() => [formHead(title), h('p', null, text), h('button', { class: 'primary', onclick: async () => { if (await act()) { shut(); await D.check(); draw(true); } } }, ok)]);
+function nameForm(title, hint, path, more = {}, limit = 30) { // more: extra labelled boxes, {key: [label, element, read]}
+  const name = h('input', { placeholder: hint, 'aria-label': hint, maxlength: limit, autocomplete: 'off' });
+  const save = async (e) => { e.preventDefault(); if (await send(path, { name: name.value, ...Object.fromEntries(Object.entries(more).map(([k, [, el, read]]) => [k, read(el.value)])) })) { shut(); await D.check(); draw(true); } };
+  open(() => [formHead(title), h('form', { onsubmit: save }, name, Object.values(more).map(([label, el]) => h('label', null, label, el)), h('button', { class: 'primary', type: 'submit' }, 'Save'))]);
+  name.focus();
+}
+const options = (items) => h('select', null, items.map(([v, l]) => h('option', { value: v }, l)));
+const addList = () => nameForm('Add list', 'List name', 'lists/new');
+const addPerson = () => nameForm('Add person', 'Name', 'people/new', { stars: ['Stars needed for a reward', options([[0, 'No rewards'], ...[10, 15, 20, 30].map((n) => [n, `${n} stars`])]), Number], reward: ['Reward, if any', h('input', { maxlength: 60, autocomplete: 'off' }), String] });
+function addChore(who) {
+  nameForm(`Add chore for ${who}`, 'What needs doing?', 'chores/add', { who: ['Who', Object.assign(options(D.s.people.map((p) => [p.name, p.name])), { value: who }), String], part: ['When', options(['Morning', 'Afternoon', 'Evening'].map((p) => [p, p])), String], repeat: ['Repeat', Object.assign(options([['once', 'Just once'], ['daily', 'Every day'], ['weekdays', 'Weekdays'], ['weekly', 'Every week']]), { value: 'daily' }), String] }, 120);
+}
 function lists() {
   const all = D.want('lists', 'lists', 'lists') || [], l = all[S.list] || all[0];
-  if (!l) return head('Lists');
+  if (!l) return [head('Lists'), h('button', { class: 'primary', onclick: addList }, 'Add list')];
   const input = h('input', { placeholder: 'Add an item', 'aria-label': 'Add an item', maxlength: 120, enterkeyhint: 'done', autocomplete: 'off' });
   const add = async (e) => { e.preventDefault(); const v = input.value.trim(); if (v && await send('lists/add', { list: l.name, items: [v] })) { input.value = ''; await D.load('lists'); draw(true); main.querySelector('form input')?.focus(); } };
-  return [head(l.name, h('span', null, `${l.items.filter((i) => !i.done).length} left`)), all.length > 1 && h('div', { class: 'wrap' }, all.map((x, i) => chip(x.name, x === l, () => { S.list = i; draw(true); }))),
+  return [head(l.name, h('span', null, `${l.items.filter((i) => !i.done).length} left`)), h('div', { class: 'wrap' }, all.map((x, i) => chip(x.name, x === l, () => { S.list = i; draw(true); })), chip('+ Add list', false, addList)),
     h('form', { class: 'inline', onsubmit: add }, input, h('button', { class: 'primary', type: 'submit' }, 'Add')),
     ...[...new Set(l.items.map((i) => i.section))].map((s) => h('div', null, S.list === 0 && h('h3', null, s), l.items.filter((i) => i.section === s).map((i) => tick(i.name, !!i.done, () => { i.done = i.done ? 0 : 1; draw(true); send('lists/item/' + i.id, { done: !!i.done }); }, '#E0735D', i.qty)))),
-    l.items.some((i) => i.done) && h('button', { class: 'quiet', onclick: () => send('lists/clear', {}) }, 'Clear checked')];
+    l.items.some((i) => i.done) && h('button', { class: 'quiet', onclick: () => send('lists/clear', {}) }, 'Clear checked'),
+    l.added && h('button', { class: 'quiet', onclick: () => ask(`Remove the list “${l.name}”?`, 'Everything on it goes too.', 'Remove', async () => { const ok = await send('lists/remove', { name: l.name }); if (ok) S.list = 0; return ok; }) }, 'Remove this list')];
 }
 function chores() {
   const c = D.want('chores', 'chores', 'chores') || { chores: [], stars: {} };
-  return [head('Chores', h('span', null, `${c.chores.filter((x) => x.done).length} of ${c.chores.length} done`)), ...D.s.people.map((p) => { const mine = c.chores.filter((x) => x.who === p.name); return h('section', { class: 'person', color: p.color }, h('div', { class: 'top' }, h('span', null, p.name), h('span', null, p.goal ? `${c.stars[p.name] || 0} of ${p.goal} stars` : `${mine.filter((x) => x.done).length} of ${mine.length}`)), h('div', { class: 'jobs' }, mine.map((x) => tick(x.name, x.done, () => { x.done = !x.done; draw(true); send('chores/' + x.id, { done: x.done }); }, p.color)), !mine.length && h('p', { class: 'soft' }, 'No chores today.'))); })];
+  return [head('Chores', h('span', null, `${c.chores.filter((x) => x.done).length} of ${c.chores.length} done`)), ...D.s.people.map((p) => { const mine = c.chores.filter((x) => x.who === p.name); return h('section', { class: 'person', color: p.color }, h('div', { class: 'top' }, h('span', null, p.name), h('span', null, p.goal ? `${c.stars[p.name] || 0} of ${p.goal} stars` : `${mine.filter((x) => x.done).length} of ${mine.length}`)), h('div', { class: 'jobs' }, mine.map((x) => tick(x.name, x.done, () => { x.done = !x.done; draw(true); send('chores/' + x.id, { done: x.done }); }, p.color)), !mine.length && h('p', { class: 'soft' }, 'No chores today.'), h('div', { class: 'wrap' }, h('button', { class: 'link', onclick: () => addChore(p.name) }, 'Add chore'),
+    p.added && h('button', { class: 'link', onclick: () => ask(`Remove ${p.name}?`, 'Their chore list goes too.', 'Remove', () => send('people/remove', { name: p.name })) }, 'Remove person')))); }),
+    h('button', { class: 'quiet', onclick: addPerson }, 'Add person')];
 }
 function meals(t) {
   const m = D.want('meals', `meals?start=${t.date}`, 'meals');

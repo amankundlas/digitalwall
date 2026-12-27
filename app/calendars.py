@@ -299,9 +299,22 @@ def start_text(new):
 class Calendars:
     def __init__(self, cfg, store, accounts):
         kinds = {"ical": ICal, "local": Local}
-        self.cfg = cfg
+        self.cfg, self.store, self.accounts = cfg, store, accounts
         self.all = [Google(s, cfg, store, accounts) if s["type"] == "google" else kinds[s["type"]](s, cfg, store) for s in cfg["calendars"]]
         self.by_key = {c.key: c for c in self.all}
+
+    def add_google(self, account, name, color):
+        """The main calendar of an account that was added on the setup page."""
+        c = Google({"key": f"g-{account}", "name": name, "color": color, "type": "google", "account": account, "calendar_id": "primary"}, self.cfg, self.store, self.accounts)
+        self.all, self.by_key = [*self.all, c], {**self.by_key, c.key: c}
+        self.store.bump("events")
+        return c
+
+    def drop(self, key):
+        c = self.by_key[key]
+        self.all, self.by_key = [x for x in self.all if x is not c], {k: x for k, x in self.by_key.items() if x is not c}
+        c.file.unlink(missing_ok=True)
+        self.store.bump("events")
 
     def days(self, start, count):
         """{day: [events]} with everything the page needs already in local wall-clock terms."""

@@ -161,3 +161,46 @@ def test_sample_mode_starts(make_cfg):
     today = dt.datetime.now(app.frame["calendars"].cfg["tz"]).date()
     got = app.test_client().get(f"/api/events?start={today}&days=7").json
     assert sum(map(len, got.values())) > 8
+
+
+def test_a_person_can_be_added_with_their_own_chores(web, app, make_cfg):
+    assert web.post("/api/people/new", json={"name": " Sam ", "stars": 1, "reward": "Park"}).status_code == 200
+    sam = web.get("/api/state").json["people"][1]
+    assert (sam["name"], sam["goal"], sam["reward"], sam["added"]) == ("Sam", 1, "Park", True)
+    assert web.post("/api/chores/add", json={"who": "Sam", "part": "Morning", "name": "Bed", "repeat": "daily"}).status_code == 200
+    cid = web.get("/api/chores").json["chores"][0]["id"]
+    web.post(f"/api/chores/{cid}", json={"done": True})
+    assert web.post("/api/stars/use", json={"who": "Sam"}).status_code == 200
+    again = server.create_app(make_cfg(CFG, **SECRETS), background=False).test_client()  # still there after a restart
+    assert [p["name"] for p in again.get("/api/state").json["people"]] == ["Maya", "Sam"]
+    assert web.post("/api/people/remove", json={"name": "Maya"}).status_code == 404  # belongs to config.yaml
+    assert web.post("/api/people/remove", json={"name": "Sam"}).status_code == 200
+    assert web.get("/api/chores").json == {**web.get("/api/chores").json, "chores": [], "stars": {"Maya": 0}}
+
+
+@pytest.mark.parametrize("bad", [{"name": ""}, {"name": "maya"}, {"name": 5}, {"name": "A", "stars": -1}, {"name": "A", "stars": True}, {"name": "A", "stars": "9"}])
+def test_bad_people_are_refused(web, bad):
+    assert web.post("/api/people/new", json=bad).status_code in (400, 409)
+    assert len(web.get("/api/state").json["people"]) == 1
+
+
+def test_a_list_can_be_added_and_removed(web):
+    revs = web.get("/api/state").json["revs"].get("lists", 0)
+    assert web.post("/api/lists/new", json={"name": "Camping"}).status_code == 200
+    assert web.get("/api/state").json["revs"]["lists"] > revs  # so other screens fetch it
+    assert web.post("/api/lists/new", json={"name": "camping"}).status_code == 409
+    assert web.post("/api/lists/new", json={"name": "groceries"}).status_code == 409
+    assert web.post("/api/lists/add", json={"list": "Camping", "items": ["Tent"]}).status_code == 200
+    got = web.get("/api/lists").json
+    assert [(x["name"], x["added"], len(x["items"])) for x in got] == [("Groceries", False, 0), ("To-do", False, 0), ("Camping", True, 1)]
+    assert web.post("/api/lists/remove", json={"name": "Groceries"}).status_code == 404
+    assert web.post("/api/lists/remove", json={"name": "Camping"}).status_code == 200
+    web.post("/api/lists/new", json={"name": "Camping"})
+    assert web.get("/api/lists").json[2]["items"] == []
+
+
+def test_sample_mode_does_not_take_google_accounts(make_cfg):
+    web = server.create_app(make_cfg("demo: true", GOOGLE_CLIENT_ID="id", GOOGLE_CLIENT_SECRET="shh"), background=False).test_client()
+    web.post("/api/pin", json={"pin": "1234"})
+    r = web.post("/api/setup/begin", json={"name": "Mom"})
+    assert r.status_code == 409 and "demo" in r.json["error"]
