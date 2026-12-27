@@ -11,6 +11,7 @@ services:
         required: false
     environment:
       FRAME_PORT: "${FRAME_PORT:-8080}"
+    extra_hosts: ["host.docker.internal:host-gateway"]   # how it reaches Home Assistant on this computer
     volumes:
       - ${PHOTOS_DIR:-./photos}:/photos:ro    # never written to
       - ./config:/config:ro

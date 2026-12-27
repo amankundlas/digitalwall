@@ -1,5 +1,6 @@
 import { h, icon, sky, api, Data, now, nowMs, plus, weekday, say, longDay, shortDay, toMins, fromMins, clock, when, evTime, isBar, ago, lengthText } from './common.js';
 import { Slideshow } from './slideshow.js';
+import { Devices } from './devices.js';
 
 const saved = () => { try { return JSON.parse(localStorage.getItem('hidden') || '[]'); } catch { return []; } };
 const S = { screen: 'home', from: null, month: null, off: new Set(saved()), paused: false, dialog: null, nightNow: false, touched: Date.now(), removing: false };
@@ -8,6 +9,7 @@ stage.append(photoBox, body, rail, layer, night);
 document.body.append(stage);
 const show = new Slideshow(photoBox);
 const D = new Data(changed);
+const house = new Devices(D, { draw: () => S.screen === 'devices' && draw(), note, ask: confirm, unlock: guard, live: (name, el, stop) => { const page = box('livebox', name, el); dialog({ view: () => page, gone: stop, stay: Date.now() + 300000 }); } });
 let down = false, waiting = false, minute = '';
 
 function fit() {
@@ -49,6 +51,8 @@ function draw() {
   if (!D.s) return;
   if (down) { waiting = true; return; }
   waiting = false;
+  if (drawnDialog && drawnDialog !== S.dialog) { drawnDialog.gone?.(); }
+  if (S.screen === 'devices' !== house.showing) S.screen === 'devices' ? house.show() : house.hide();
   const t = now(), dark = isNight(t), home = S.screen === 'home', full = S.screen === 'full';
   document.documentElement.dataset.theme = theme(t);
   document.documentElement.classList.toggle('no-mouse', D.s.hide_mouse);
@@ -60,7 +64,7 @@ function draw() {
   show.fade = D.s.crossfade; show.seconds = D.s.seconds;
   show.run(!dark && (home || full) && !S.paused);
   if (dark) {
-    S.dialog = null;
+    S.dialog?.gone?.(); S.dialog = null; house.hide(); if (S.screen === 'devices') S.screen = 'home';
     const [a] = clock(t.time), k = t.mins % 10; // drifts a little so it never marks the screen
     night.replaceChildren(h('span', { class: 'big' }, a), h('span', { class: 'day' }, longDay(t.date)));
     night.style.transform = `translate(${(k - 5) * 8}px, ${((k * 3) % 10 - 5) * 8}px)`;
@@ -70,21 +74,21 @@ function draw() {
   const keep = {};
   if (lastBody === S.screen) body.querySelectorAll('[data-keep]').forEach((e) => { keep[e.dataset.keep] = e.scrollTop; });
   body.className = 'scr-' + S.screen;
-  body.replaceChildren(...[{ home: homeView, full: fullView, week: weekView, month: monthView, lists: listsView, chores: choresView, meals: mealsView }[S.screen](t)].flat());
+  body.replaceChildren(...[{ home: homeView, full: fullView, week: weekView, month: monthView, lists: listsView, chores: choresView, meals: mealsView, devices: (t2) => [head(t2, 'Devices', ''), h('div', { class: 'house', 'data-keep': 'house' }, house.view())] }[S.screen](t)].flat());
   body.querySelectorAll('[data-keep]').forEach((e) => { e.scrollTop = keep[e.dataset.keep] || 0; });
   lastBody = S.screen;
   drawRail();
   if (S.dialog !== drawnDialog || S.dialog?.live) { layer.replaceChildren(...(S.dialog ? [S.dialog.view(t)] : [])); drawnDialog = S.dialog; }
 }
-const redraw = () => { drawnDialog = null; draw(); };
+const redraw = () => { if (drawnDialog && drawnDialog !== S.dialog) drawnDialog.gone?.(); drawnDialog = null; draw(); };
 
 function drawRail() {
   const light = document.documentElement.dataset.theme === 'light';
   const b = (ic, label, on, act) => h('button', { onclick: act, 'aria-current': on ? 'page' : null }, icon(ic, 32), label);
-  rail.replaceChildren(
+  rail.replaceChildren(...[
     b('home', 'Home', S.screen === 'home', go('home')), b('cal', 'Calendar', S.screen === 'week' || S.screen === 'month', go('week')), b('star', 'Chores', S.screen === 'chores', go('chores')),
-    b('list', 'Lists', S.screen === 'lists', go('lists')), b('meal', 'Meals', S.screen === 'meals', go('meals')), h('i', { class: 'grow' }),
-    b(light ? 'moon' : 'sun', light ? 'Dark' : 'Light', false, () => setting({ theme: light ? 'dark' : 'light' })), b('more', 'Display', false, () => dialog({ view: displayMenu, live: true })));
+    b('list', 'Lists', S.screen === 'lists', go('lists')), b('meal', 'Meals', S.screen === 'meals', go('meals')), D.s.devices && b('bulb', 'Devices', S.screen === 'devices', go('devices')), h('i', { class: 'grow' }),
+    b(light ? 'moon' : 'sun', light ? 'Dark' : 'Light', false, () => setting({ theme: light ? 'dark' : 'light' })), b('more', 'Display', false, () => dialog({ view: displayMenu, live: true }))].filter(Boolean));
 }
 async function setting(o) { Object.assign(D.s, o); redraw(); await tryPost('settings', o); }
 async function tryPost(path, data) { try { await api(path, data); D.check(); return true; } catch (e) { note(e.message); return false; } }
@@ -321,7 +325,7 @@ function displayMenu() {
 setInterval(() => {
   if (!D.s) return;
   const t = now(), idle = Date.now() - S.touched;
-  if ((S.screen !== 'home' && S.screen !== 'full' || S.dialog || S.paused) && idle > D.s.idle * 60000) { S.screen = 'home'; S.dialog = null; S.paused = false; S.removing = false; draw(); }
+  if ((S.screen !== 'home' && S.screen !== 'full' || S.dialog || S.paused) && idle > D.s.idle * 60000 && !(S.dialog?.stay > Date.now())) { S.screen = 'home'; S.dialog = null; S.paused = false; S.removing = false; draw(); }
   if (t.time !== minute) { minute = t.time; draw(); }
 }, 1000);
 D.start();

@@ -16,6 +16,7 @@ from flask import Flask, abort, jsonify, redirect, request, send_from_directory
 from . import config, sample
 from .calendars import Calendars, EditError
 from .google_auth import Accounts
+from .home import Home, HomeError, SampleHome
 from .net import FetchError
 from .photos import Photos
 from .store import Store
@@ -119,6 +120,7 @@ def create_app(cfg, background=True):
         store = Store(cfg["data"])
     accounts = Accounts(cfg)
     calendars, photos, weather, pin = Calendars(cfg, store, accounts), Photos(cfg, store), Weather(cfg, store), Pin(cfg["pin"])
+    house = (SampleHome if cfg["demo"] and not cfg["home_assistant"]["url"] else Home)(cfg, store)
     boot = secrets.token_hex(4)
     version = hashlib.sha256(b"".join(p.read_bytes() for p in sorted(STATIC.glob("*.*")))).hexdigest()[:10]
     allowed = {str(h).lower() for h in cfg["allowed_hosts"]}
@@ -128,7 +130,7 @@ def create_app(cfg, background=True):
 
     app = Flask(__name__, static_folder=None)
     app.config["MAX_CONTENT_LENGTH"] = 64 * 1024
-    app.frame = {"store": store, "calendars": calendars, "photos": photos, "weather": weather, "accounts": accounts, "pin": pin}
+    app.frame = {"store": store, "calendars": calendars, "photos": photos, "weather": weather, "accounts": accounts, "pin": pin, "home": house}
     local_now = lambda: dt.datetime.now(cfg["tz"])
 
     @app.before_request
@@ -149,6 +151,7 @@ def create_app(cfg, background=True):
         return r
 
     @app.errorhandler(EditError)
+    @app.errorhandler(HomeError)
     @app.errorhandler(FetchError)
     @app.errorhandler(ValueError)
     def friendly(e):
@@ -201,7 +204,7 @@ def create_app(cfg, background=True):
             boot=boot, version=version, now=round(time.time() * 1000), today=now.date().isoformat(), tz=cfg["timezone"], clock=cfg["clock"], demo=cfg["demo"],
             revs=store.revs, theme=saved.get("theme", cfg["display"]["theme"]), seconds=saved.get("seconds", cfg["photos"]["seconds"]),
             night=cfg["night"], idle=cfg["display"]["idle_minutes"], crossfade=cfg["display"]["crossfade"], hide_mouse=cfg["display"]["hide_mouse"],
-            weather=weather.view(), sync=[*sync, *photos.status(), weather.status()], people=people, lists=lists,
+            weather=weather.view(), sync=[*sync, *photos.status(), weather.status(), *([house.status()] if house.on else [])], devices=house.on, people=people, lists=lists,
             calendars=[{"key": c.key, "name": c.name, "color": c.spec["color"], "edit": bool(c.can_edit)} for c in calendars.all],
             pin_set=bool(cfg["pin"]), unlocked=pin.left(request.cookies.get("frame_pin")))
 
@@ -292,6 +295,45 @@ def create_app(cfg, background=True):
         store.set_ingredients(text(d, "name"), [t for i in d["items"] if (t := text({"x": i}, "x", need=False))])
         return jsonify(ok=True)
 
+    # --- lights, thermostats, locks and cameras
+    @app.get("/api/home")
+    def home_devices():
+        house.refresh(age=3)
+        return jsonify(house.view())
+
+    @app.post("/api/home/act")
+    def home_act():
+        d = request.json
+        eid, action = str(d.get("id")), str(d.get("action"))
+        if house.needs_pin(eid, action):
+            unlocked()
+        house.act(eid, action, d.get("value"))
+        return jsonify(house.view())
+
+    @app.get("/api/home/picture/<eid>")
+    def home_picture(eid):
+        try:
+            body, kind = house.picture(eid)
+        except FetchError:
+            abort(404)
+        return app.response_class(body, mimetype=kind)
+
+    @app.get("/api/home/live/<eid>")
+    def live_options(eid):
+        return jsonify(house.live_options(eid))
+
+    @app.post("/api/home/live/<eid>")
+    def live_start(eid):
+        offer = request.json.get("offer")
+        if not isinstance(offer, str) or not offer.startswith("v=0"):
+            abort(400)
+        return jsonify(house.live_start(eid, offer))
+
+    @app.post("/api/home/live/stop")
+    def live_stop():
+        house.live_stop(str(request.json.get("live")))
+        return jsonify(ok=True)
+
     # --- PIN: calendar changes and sign-in
     @app.post("/api/pin")
     def unlock():
@@ -335,7 +377,13 @@ def create_app(cfg, background=True):
                 except FetchError as e:
                     row["error"] = str(e)
             out.append(row)
-        return jsonify(ready=accounts.ready, accounts=out)
+        found, trouble = [], None
+        if cfg["home_assistant"]["url"]:
+            try:
+                found = house.everything()
+            except (FetchError, ValueError, KeyError) as e:
+                trouble = str(e) if isinstance(e, FetchError) else "Home Assistant's answer could not be read"
+        return jsonify(ready=accounts.ready, accounts=out, home={"on": bool(cfg["home_assistant"]["url"]), "devices": found, "error": trouble})
 
     @app.post("/api/setup/begin")
     def begin():
@@ -365,6 +413,8 @@ def create_app(cfg, background=True):
         every(cfg["calendar_refresh_minutes"] * 60, *[c.refresh for c in calendars.all if c.spec["type"] != "local"])
         every(900, weather.refresh)
         every(300, photos.scan_folders)
+        if house.on:
+            every(300, house.refresh)
         if photos.albums:
             every(3600, photos.scan_albums)
         every(3600, lambda: store.backup(local_now().date()) or True)

@@ -1,0 +1,13 @@
+# Home Assistant, for thermostats, cameras, lights and locks. Runs beside the frame:
+#   docker compose -f docker-compose.home.yml up -d
+name: home-assistant
+services:
+  homeassistant:
+    image: ghcr.io/home-assistant/home-assistant:stable
+    restart: unless-stopped
+    network_mode: host                        # so it can find devices on your Wi-Fi; opens port 8123
+    stop_grace_period: 60s
+    environment:
+      TZ: America/New_York
+    volumes:
+      - ./homeassistant:/config

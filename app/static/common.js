@@ -21,7 +21,7 @@ const inkOn = (hex) => {
 const PATHS = {
   home: 'M4 13L14 4l10 9v11h-7v-7h-6v7H4z', cal: 'M3 6h22v19H3zM3 12h22M9 3v5M19 3v5', list: 'M3 7l2 2 4-4M3 16l2 2 4-4M13 7h12M13 16h12M13 24h12M5 24v.1',
   star: 'M14 3l3.4 7 7.6 1-5.6 5.3 1.4 7.7-6.8-3.7L7.200 24l1.400-7.700L3 11l7.600-1z', meal: 'M6 3v6a4 4 0 0 0 8 0V3M10 3v22M22 25V3q-4 4-4 12h4', more: 'M4 8h12M22 8h2M4 20h2M12 20h12M19 5v6M9 17v6',
-  plus: 'M14 5v18M5 14h18', left: 'M17 5l-9 9 9 9', right: 'M11 5l9 9-9 9', play: 'M8 4l15 10L8 24z', full: 'M4 10V4h6M18 4h6v6M24 18v6h-6M10 24H4v-6', x: 'M6 6l16 16M22 6L6 22',
+  plus: 'M14 5v18M5 14h18', minus: 'M5 14h18', bulb: 'M10.500 20h7M11.500 24h5M14 4a7.500 7.500 0 0 0-4 13.800V20h8v-2.200A7.500 7.500 0 0 0 14 4z', lock: 'M6 13h16v11H6zM9 13V9a5 5 0 0 1 10 0v4', unlock: 'M6 13h16v11H6zM9 13V9a5 5 0 0 1 9.600-2', garage: 'M4 24V11l10-6 10 6v13M8 24V14h12v10M8 17.500h12M8 21h12', video: 'M3 8h15v12H3zM18 13l7-4v10l-7-4', left: 'M17 5l-9 9 9 9', right: 'M11 5l9 9-9 9', play: 'M8 4l15 10L8 24z', full: 'M4 10V4h6M18 4h6v6M24 18v6h-6M10 24H4v-6', x: 'M6 6l16 16M22 6L6 22',
   moon: 'M23 17A10 10 0 1 1 12 4a8 8 0 0 0 11 13z', sun: 'M14 9a5 5 0 1 0 0 10a5 5 0 1 0 0-10M14 2v2M14 24v2M2 14h2M24 14h2M5.500 5.500l1.500 1.500M21 21l1.500 1.500M22.500 5.500L21 7M7 21l-1.500 1.500', check: 'M5 14.500l6 6L23 7',
 };
 export function icon(name, size = 30, width = 2.2) {

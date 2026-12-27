@@ -7,3 +7,4 @@ recurring-ical-events==3.10.3
 pillow==13.0.0
 pillow-heif==1.9.0
 tzdata==2026.6
+websocket-client==1.9.2

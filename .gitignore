@@ -6,3 +6,4 @@
 !/photos/.gitkeep
 __pycache__/
 *.pyc
+homeassistant/

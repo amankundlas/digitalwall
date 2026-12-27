@@ -2,7 +2,7 @@
 
 A photo frame and family calendar for a wall screen, run from one small container at home. It shows your photos with a clock, weather and the next 7 days, plus lists, chores with stars, and a meal plan. Phones on the same Wi-Fi get their own page.
 
-> **Home network only. There is no login.** Anyone on your Wi-Fi can see the photos and calendar and change lists, chores and meals. A 4-digit PIN protects calendar changes only. Never open its port to the internet. To use it away from home, use a VPN such as Tailscale or WireGuard.
+> **Home network only. There is no login.** Anyone on your Wi-Fi can see the photos and calendar and change lists, chores and meals. If you connect home devices, they can also watch the cameras and use the lights, thermostat and locks you add. A 4-digit PIN protects calendar changes, and doors if you turn that on. Never open its port to the internet. To use it away from home, use a VPN such as Tailscale or WireGuard.
 
 ## Try it with sample data
 
@@ -73,6 +73,27 @@ Put the link in `.env` and its **name** in `config.yaml`:
 
 Anyone with one of these links can read that calendar, so treat it like a password. The providers can take a few hours to pass on changes.
 
+### Home devices (Nest, lights, locks and more)
+
+These come through [Home Assistant](https://www.home-assistant.io), a free app that runs beside the frame and works with most brands. Google does not let a page like this control Google Home directly. Nest works, and other brands connect to Home Assistant themselves.
+
+1. Start it, then open `http://<frame address>:8123` and create your account:
+   ```
+   docker compose -f docker-compose.home.yml up -d
+   ```
+2. Add your devices under **Settings, Devices & services, Add integration**. For Nest, choose **Nest** and follow [its guide](https://www.home-assistant.io/integrations/nest/):
+   - Google charges US$5 once, per account. It is not refunded.
+   - Use the personal Gmail account that owns the Nest devices. Google Workspace accounts do not work, and the account cannot be changed later.
+   - You can use the same Google Cloud project as the calendars. The guide has you create a second client there, of type **Web application**.
+   - The 1st and 2nd generation Nest Learning Thermostats, Nest temperature sensors, and Nest smoke alarms are not supported.
+3. In Home Assistant, open your profile, then **Security**, and create a **long-lived access token**. Put it in `.env` as `HOME_ASSISTANT_TOKEN`. It can control everything in Home Assistant, so keep it private. The frame never sends it to the browser, and only uses the devices you list.
+4. In `config.yaml`, set `url: http://host.docker.internal:8123` under `home_assistant`, then run `docker compose up -d`.
+5. Open `/setup` on the frame. It lists each device with a line to copy into `config.yaml`. Add the ones you want, then run `docker compose restart`.
+
+A **Devices** button then appears. Unlocking a door or opening a garage always asks "are you sure". Set `doors_need_pin: true` to ask for the PIN too. Live camera views stop after 5 minutes.
+
+If the frame cannot reach Home Assistant, a firewall on the computer may be blocking it. Allow port 8123 from Docker, or use the computer's own IP address in `url`.
+
 ## When something is offline
 
 The frame keeps the last good calendar, weather and photos on disk and shows them until the source is back, even after a restart. Tap **Display** to see when each one last updated and what is wrong.
@@ -122,7 +143,7 @@ pip install -r requirements.txt pytest
 pytest
 ```
 
-They cover repeating events, moved and cancelled dates, all-day events, time zones, both yearly clock changes, a pretend Google with two accounts, photo rotation, offline behavior, and checks that no link, key or PIN reaches the browser.
+They cover repeating events, moved and cancelled dates, all-day events, time zones, both yearly clock changes, a pretend Google with two accounts, a pretend Home Assistant, photo rotation, offline behavior, and checks that no link, key or PIN reaches the browser.
 
 ## Credits
 

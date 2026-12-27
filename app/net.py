@@ -14,10 +14,10 @@ class FetchError(Exception):
     """Safe to log and to show: holds no address, key or response body."""
 
 
-def fetch(url, method="GET", ok=(200,), limit=LIMIT, **kw):
+def fetch(url, method="GET", ok=(200,), limit=LIMIT, wait=(10, 30), **kw):
     headers = {**HEADERS, **kw.pop("headers", {})}
     try:
-        with requests.request(method, url, headers=headers, timeout=(10, 30), stream=True, **kw) as r:
+        with requests.request(method, url, headers=headers, timeout=wait, stream=True, **kw) as r:
             if r.status_code not in ok:
                 raise FetchError(f"the service answered with error {r.status_code}")
             body, start = bytearray(), time.monotonic()

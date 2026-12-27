@@ -1,4 +1,5 @@
 import { h, icon, api, Data, now, plus, longDay, shortDay, when, evTime, isBar } from './common.js';
+import { Devices } from './devices.js';
 
 const S = { tab: 'cal', list: 0, days: 14, form: null, note: '' };
 const main = h('main'), nav = h('nav', { 'aria-label': 'Screens' });
@@ -7,6 +8,9 @@ const dark = matchMedia('(prefers-color-scheme: dark)');
 const paint = () => { document.documentElement.dataset.theme = dark.matches ? 'dark' : 'light'; };
 dark.addEventListener('change', paint); paint();
 const D = new Data(() => draw());
+const house = new Devices(D, { draw: () => S.tab === 'house' && !S.form && draw(true), note: (m) => { S.note = m; draw(true); setTimeout(() => { if (S.note === m) { S.note = ''; if (!S.form) draw(true); } }, 5000); }, unlock: (then) => unlock(() => { shut(); then(); }),
+  ask: (title, text, ok, then) => open(() => [formHead(title), text && h('p', null, text), h('button', { class: 'primary', onclick: () => { shut(); then(); } }, ok)]),
+  live: (name, el, stop) => { S.stop = stop; const page = [formHead(name), el]; open(() => page); } });
 const typing = () => main.contains(document.activeElement) && document.activeElement.matches('input, select');
 
 const chip = (label, on, act, color) => h('button', { class: 'chip', 'aria-pressed': String(!!on), onclick: act, color }, color && h('i', { class: 'dot' }), label);
@@ -17,9 +21,11 @@ async function send(path, data) { try { await api(path, data); S.note = ''; D.ch
 
 function draw(force) {
   if (!D.s || (S.form && !force) || (typing() && !force)) return;
+  if (S.stop && !S.form) { S.stop(); S.stop = null; }
+  if ((S.tab === 'house') !== house.showing) S.tab === 'house' ? house.show() : house.hide();
   const t = now(), tab = (id, ic, label) => h('button', { 'aria-current': S.tab === id ? 'page' : null, onclick: () => { S.tab = id; S.form = null; S.note = ''; scrollTo(0, 0); draw(true); } }, icon(ic, 24), label);
-  main.replaceChildren(...[S.form ? S.form(t) : { cal: calendar, chores, lists, meals }[S.tab](t)].flat().filter(Boolean), S.note ? h('p', { class: 'err', role: 'alert' }, S.note) : '');
-  nav.replaceChildren(tab('cal', 'cal', 'Calendar'), tab('chores', 'star', 'Chores'), tab('lists', 'list', 'Lists'), tab('meals', 'meal', 'Meals'));
+  main.replaceChildren(...[S.form ? S.form(t) : { cal: calendar, chores, lists, meals, house: () => [head('Devices'), ...house.view()] }[S.tab](t)].flat().filter(Boolean), S.note ? h('p', { class: 'err', role: 'alert' }, S.note) : '');
+  nav.replaceChildren(tab('cal', 'cal', 'Calendar'), tab('chores', 'star', 'Chores'), tab('lists', 'list', 'Lists'), tab('meals', 'meal', 'Meals'), D.s.devices ? tab('house', 'bulb', 'Devices') : '');
 }
 const open = (form) => { S.form = form; S.note = ''; draw(true); scrollTo(0, 0); };
 const shut = () => { document.activeElement?.blur(); S.form = null; S.note = ''; draw(true); };
@@ -76,4 +82,4 @@ function meals(t) {
   return [head('Dinners'), ...Object.entries(m?.days || {}).map(([day, x]) => h('button', { class: 'food', onclick: () => edit(day, x.dinner) }, h('b', null, shortDay(day, t.date)), h('span', { class: x.dinner ? '' : 'soft' }, x.dinner || 'Not set')))];
 }
 D.start();
-document.addEventListener('visibilitychange', () => { if (!document.hidden) D.check(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) return D.check(); if (S.stop) shut(); });

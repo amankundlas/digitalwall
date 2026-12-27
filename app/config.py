@@ -7,6 +7,8 @@ from zoneinfo import ZoneInfo
 
 import yaml
 
+from . import home
+
 ROOT = Path(__file__).resolve().parent
 EXAMPLE = ROOT.parent / "config" / "config.example.yaml"
 
@@ -23,6 +25,7 @@ DEFAULTS = {
     "calendars": [],
     "people": [],
     "lists": ["Groceries", "To-do"],
+    "home_assistant": {"url": "", "doors_need_pin": False, "devices": []},
     "allowed_hosts": [],
 }
 DEMO_CALENDARS = [
@@ -116,6 +119,8 @@ def load(path=None, env=None):
         person.setdefault("color", PALETTE[i % len(PALETTE)])
         if not re.fullmatch(r"#[0-9A-Fa-f]{6}", str(person["color"])):
             raise ConfigError(f"config.yaml: the color for {person['name']} should look like \"#B79CF2\", in quotes.")
+    home.check(cfg["home_assistant"], ConfigError)
+    cfg["ha_token"] = env.get("HOME_ASSISTANT_TOKEN", "").strip()
     cfg["photos"]["album_urls"] = [env[v].strip() for v in cfg["photos"]["google_albums"] if env.get(v, "").strip()]
     cfg["pin"] = env.get("FRAME_PIN", "").strip() or ("1234" if cfg["demo"] else "")
     if cfg["pin"] and not re.fullmatch(r"\d{4}", cfg["pin"]):

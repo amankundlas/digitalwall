@@ -3,3 +3,4 @@
 !config/config.example.yaml
 !requirements.txt
 **/__pycache__
+homeassistant/

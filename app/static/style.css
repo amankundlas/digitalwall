@@ -274,3 +274,64 @@ h3 { font-size: 21px; line-height: 30px; font-weight: 600; color: var(--soft); m
 .setup ol { margin: 0; padding-left: 24px; }
 .setup table { width: 100%; border-collapse: collapse; }
 .setup td { padding: 8px 12px 8px 0; border-top: 1px solid var(--line); vertical-align: top; }
+
+/* ---------- devices: wall sizes first, then phone */
+.house { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; gap: 22px; }
+.house .err { font-size: 24px; line-height: 34px; }
+.bigs { display: grid; grid-template-columns: repeat(auto-fit, minmax(400px, 1fr)); gap: 22px; }
+.card { min-width: 0; border-radius: 24px; background: var(--card); overflow: hidden; }
+.climate { padding: 24px 26px 26px; display: flex; flex-direction: column; gap: 18px; max-width: 860px; }
+.cardtop { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+.cardtop h2 { font-size: 32px; line-height: 40px; }
+.cardtop span { padding: 4px 0; border-radius: 18px; font-size: 21px; line-height: 28px; font-weight: 600; color: var(--soft); white-space: nowrap; }
+.hot .cardtop span, .cold .cardtop span { padding: 4px 16px; }
+.hot .cardtop span { background: var(--accent); color: #1E1B24; }
+.cold .cardtop span { background: #74B9F5; color: #1E1B24; }
+.inside { display: flex; align-items: center; gap: 20px; font-size: 22px; line-height: 30px; color: var(--soft); }
+.inside b { font-size: 84px; line-height: 88px; font-weight: 300; letter-spacing: -2px; color: var(--ink); }
+.setrow { display: flex; align-items: center; justify-content: space-between; padding: 10px; border-radius: 48px; background: var(--bg); text-align: center; }
+.setrow .round { width: 76px; height: 76px; background: var(--card); }
+.setrow b { display: block; font-size: 40px; line-height: 44px; }
+.setrow span { font-size: 19px; line-height: 24px; color: var(--soft); }
+.modes { display: flex; flex-wrap: wrap; gap: 10px; }
+.modes .chip { background: var(--bg); }
+.modes .chip[aria-pressed='true'] { background: var(--ink); }
+.climate .soft { font-size: 22px; line-height: 30px; }
+.camera { position: relative; min-height: 236px; max-height: 470px; aspect-ratio: 16 / 9; align-self: start; display: flex; align-items: center; justify-content: center; color: var(--soft); }
+.camera img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.camname { position: absolute; left: 20px; bottom: 20px; padding: 12px 22px; border-radius: 20px; background: rgba(30, 27, 36, 0.86); color: #FFF; font-size: 26px; line-height: 32px; font-weight: 700; }
+.camname small { display: block; font-size: 19px; line-height: 26px; font-weight: 400; }
+.smalls { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; }
+.toggle { min-width: 0; min-height: 112px; padding: 20px 24px; border-radius: 24px; background: var(--card); display: flex; align-items: center; gap: 18px; }
+.toggle span { min-width: 0; }
+.toggle b { display: block; font-size: 25px; line-height: 31px; font-weight: 600; overflow-wrap: anywhere; }
+.toggle small { font-size: 20px; line-height: 27px; color: var(--soft); }
+.toggle.on { background: #F2C14E; color: #1E1B24; }
+.toggle.warn { background: var(--accent); color: #1E1B24; }
+.toggle.on small, .toggle.warn small { color: #1E1B24; }
+.toggle:disabled, .camera:disabled { opacity: 0.6; cursor: default; }
+.livebox { width: 1500px; padding: 24px 32px 32px; }
+.livebox .bar-top { margin-bottom: 16px; }
+.livebox .bar-top > span { font-size: 32px; font-weight: 700; color: var(--ink); }
+.live { position: relative; aspect-ratio: 16 / 9; border-radius: 20px; overflow: hidden; background: #000; color: #FFF; display: flex; align-items: center; justify-content: center; }
+.live video, .live img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.live p { position: relative; padding: 14px 24px; border-radius: 18px; background: rgba(30, 27, 36, 0.86); }
+.livebtns { position: absolute; left: 20px; bottom: 20px; color: var(--ink); display: flex; gap: 12px; }
+.phone .bigs, .phone .smalls { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.phone .smalls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.phone .climate { min-height: 0; padding: 16px; gap: 12px; border-radius: 18px; }
+.phone .cardtop h2 { font-size: 20px; line-height: 28px; }
+.phone .cardtop span { font-size: 16px; line-height: 24px; }
+.phone .inside { font-size: 16px; line-height: 22px; gap: 14px; }
+.phone .inside b { font-size: 52px; line-height: 56px; }
+.phone .setrow { padding: 6px; }
+.phone .setrow .round { width: 52px; height: 52px; }
+.phone .setrow b { font-size: 26px; line-height: 30px; }
+.phone .setrow span, .phone .toggle small, .phone .camname small { font-size: 15px; line-height: 20px; }
+.phone .climate .soft { font-size: 16px; line-height: 22px; }
+.phone .camera { min-height: 200px; border-radius: 18px; }
+.phone .camname { left: 12px; bottom: 12px; padding: 8px 14px; border-radius: 14px; font-size: 17px; line-height: 23px; }
+.phone .toggle { min-height: 76px; padding: 12px 14px; border-radius: 18px; gap: 12px; }
+.phone .toggle b { font-size: 17px; line-height: 22px; }
+.phone .toggle svg { width: 26px; }
+.phone .quiet { padding: 12px 20px; }
