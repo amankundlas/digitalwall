@@ -118,6 +118,8 @@ def load(path=None, env=None):
             raise ConfigError(f"config.yaml: the color for {person['name']} should look like \"#B79CF2\", in quotes.")
     cfg["photos"]["album_urls"] = [env[v].strip() for v in cfg["photos"]["google_albums"] if env.get(v, "").strip()]
     cfg["pin"] = env.get("FRAME_PIN", "").strip() or ("1234" if cfg["demo"] else "")
+    if cfg["pin"] and not re.fullmatch(r"\d{4}", cfg["pin"]):
+        raise ConfigError(".env: FRAME_PIN should be exactly 4 digits.")
     cfg["google_client_id"] = env.get("GOOGLE_CLIENT_ID", "").strip()
     cfg["google_client_secret"] = env.get("GOOGLE_CLIENT_SECRET", "").strip()
     cfg["port"] = int(env.get("FRAME_PORT", "8080"))

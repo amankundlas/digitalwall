@@ -34,6 +34,8 @@ def aisle(name):
     low = name.lower()
     if "ice cream" in low or "frozen" in low:
         return "Frozen"
+    if any(x in low for x in ("peanut butter", "almond butter", "coconut milk", "tomato sauce", "potato chip", "apple sauce", "applesauce", "orange juice", "apple juice")):
+        return "Pantry"
     best = ("Other", 0)
     for section, words in AISLES.items():
         for word in words.split():

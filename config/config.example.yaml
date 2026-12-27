@@ -1,0 +1,55 @@
+# Family frame settings. Copy this file to config.yaml and change the copy.
+# Restart after a change:  docker compose restart
+# Links, keys and the PIN never go in here. They go in .env.
+
+# true shows sample photos, events, chores and meals. Change to false for your own.
+demo: true
+
+timezone: America/New_York
+units: fahrenheit        # or celsius
+clock: 12                # or 24
+
+location:
+  search: "10001"        # your ZIP code, or a city name
+  country: US
+
+night:
+  enabled: true
+  start: "22:00"
+  end: "06:30"
+
+display:
+  theme: auto            # auto follows sunset; or light, or dark
+  idle_minutes: 2        # go back to photos after this long without a touch
+  crossfade: true        # false if photo changes stutter on a small computer
+  hide_mouse: false      # true hides the pointer, for a touchscreen
+
+photos:
+  seconds: 30
+  folders: [/photos]     # the folder from docker-compose.yml, always read-only
+  google_albums: []      # e.g. [GOOGLE_PHOTOS_ALBUM], a name from .env
+
+calendar_refresh_minutes: 10
+
+# Used when demo is false. Three kinds:
+#   google  two-way. "account" is a nickname you choose; sign in at /setup.
+#   ical    view only. "url_env" is the NAME of a line in .env that holds the link.
+#   local   kept on the frame only.
+calendars:
+  - {name: Family, color: "#F4907C", type: local}
+#  - {name: Mom, color: "#F2C14E", type: google, account: mom}
+#  - {name: Kids, color: "#B79CF2", type: google, account: mom, calendar_id: "abc123@group.calendar.google.com"}
+#  - {name: Dad, color: "#74B9F5", type: google, account: dad}
+#  - {name: iCloud, color: "#7FD1AE", type: ical, url_env: ICLOUD_CALENDAR}
+#  - {name: Work, color: "#C6C1CF", type: ical, url_env: OUTLOOK_CALENDAR}
+
+# For chores. "stars" and "reward" are optional.
+people:
+  - {name: Maya, color: "#B79CF2", stars: 20, reward: Picks the movie}
+  - {name: Leo, color: "#7FD1AE", stars: 15, reward: Ice cream trip}
+  - {name: Mom, color: "#F2C14E"}
+  - {name: Dad, color: "#74B9F5"}
+
+lists: [Groceries, To-do, Costco]   # the first one gets store aisles and meal ingredients
+
+allowed_hosts: []        # only if you open the frame by a custom name, e.g. [frame.example.com]
