@@ -62,6 +62,11 @@ home_assistant:
 #    - {id: climate.downstairs, name: Downstairs}
 #    - {id: camera.front_door, name: Front door}
 #    - light.kitchen
-#    - {id: media_player.kitchen, name: Kitchen speaker}
+#    - {id: media_player.kitchen, name: Kitchen speaker, room: Kitchen}   # "room" is optional and groups the screen
+  # A doorbell or movement, shown on the wall within seconds. "camera" must also be under devices.
+  # night: false keeps it from lighting a dark screen. sound: true plays a chime.
+  alerts: []
+#    - {id: event.front_door_chime, name: Someone is at the door, camera: camera.front_door, sound: true}
+#    - {id: event.driveway_motion, name: Movement in the driveway, night: false}
 
 allowed_hosts: []        # only if you open the frame by a custom name, e.g. [frame.example.com]

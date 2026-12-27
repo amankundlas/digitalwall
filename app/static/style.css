@@ -369,3 +369,14 @@ h3 { font-size: 21px; line-height: 30px; font-weight: 600; color: var(--soft); m
 .phone .num-in { width: 44px; font-size: 15px; }
 .phone .dimmer { border-radius: 18px; }
 .phone .dimmer .slidebox { padding: 0 14px 10px; }
+.room { margin-top: 8px; font-size: 30px; line-height: 38px; }
+.phone .room { font-size: 21px; line-height: 28px; }
+.dimmer .round { width: 48px; height: 48px; background: var(--bg); }
+.wheel { width: 26px; height: 26px; border-radius: 50%; background: conic-gradient(#FF281E, #FF8C14, #28DC5A, #326EFF, #A046FF, #FF5AAA, #FF281E); }
+.colors { display: flex; flex-wrap: wrap; gap: 12px; padding: 0 24px 22px; }
+.swatch { width: 48px; height: 48px; border-radius: 50%; background: var(--c); border: 3px solid var(--bg); }
+.phone .colors { padding: 0 14px 14px; gap: 8px; }
+.phone .swatch { width: 44px; height: 44px; }
+.phone .dimmer .slidebox { flex-wrap: wrap; }
+.ringing { display: flex; align-items: center; gap: 18px; }
+.phone .colorful { grid-column: 1 / -1; }

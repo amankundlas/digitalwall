@@ -13,7 +13,9 @@ function ask() {
 async function list() {
   const s = await api('setup');
   const devices = s.home.on && h('section', null, h('h2', null, 'Home devices'), h('p', null, s.home.error || 'Copy the lines you want into config.yaml, under home_assistant, devices.'),
-    s.home.devices.length > 0 && h('table', null, s.home.devices.map((d) => h('tr', null, h('td', null, d.name + (d.used ? ' (added)' : '')), h('td', null, h('code', null, `- {id: ${d.id}, name: "${d.name.replace(/["\\\\]/g, '')}"}`))))));
+    s.home.devices.length > 0 && h('table', null, s.home.devices.map((d) => h('tr', null, h('td', null, d.name + (d.used ? ' (added)' : '')), h('td', null, h('code', null, `- {id: ${d.id}, name: "${d.name.replace(/["\\\\]/g, '')}"}`))))),
+    s.home.alerts.length > 0 && [h('p', null, 'These can show an alert on the wall. Copy a line under home_assistant, alerts, and change the words in name to what the wall should say. Add camera: camera.… to show a camera too.'),
+      h('table', null, s.home.alerts.map((d) => h('tr', null, h('td', null, d.name + (d.used ? ' (added)' : '')), h('td', null, h('code', null, `- {id: ${d.id}, name: "${d.name.replace(/["\\]/g, '')}"}`)))))]);
   if (s.demo) return draw(h('section', null, h('h2', null, 'Google calendars'), h('p', null, 'The frame is showing sample data. Set demo: false in config.yaml and restart it, then add your accounts here.')), devices);
   if (!s.ready) return draw(h('section', null, h('h2', null, 'Google calendars'), h('p', null, 'Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET to .env first, then start the frame again. The README has the steps.')), devices);
   const nick = h('input', { 'aria-label': 'Nickname', placeholder: 'Nickname, such as Mom', maxlength: 30, autocomplete: 'off' });

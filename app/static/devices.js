@@ -3,11 +3,12 @@ import { h, icon, api } from './common.js';
 
 const DOES = { heating: 'Heating', cooling: 'Cooling', idle: 'Idle', fan: 'Fan on', drying: 'Drying', off: 'Off', preheating: 'Warming up', defrosting: 'Defrosting' };
 const MODES = { off: 'Off', heat: 'Heat', cool: 'Cool', heat_cool: 'Heat and cool', auto: 'Auto' };
+const COLORS = { Warm: '#FFC98A', Neutral: '#FFE9CF', Cool: '#E6EFFF', Red: '#FF281E', Orange: '#FF8C14', Green: '#28DC5A', Blue: '#326EFF', Purple: '#A046FF', Pink: '#FF5AAA' };
 const deg = (n) => (n === null || n === undefined ? '–' : `${Math.round(n * 10) / 10}°`);
 
 export class Devices {
   // ui: draw(), note(text), ask(title, text, ok, then), unlock(then), live(element, stop)
-  constructor(data, ui) { this.data = data; this.ui = ui; this.waiting = {}; this.busy = new Set(); this.pictures = {}; this.chosen = {}; this.dragging = false; }
+  constructor(data, ui) { this.data = data; this.ui = ui; this.waiting = {}; this.busy = new Set(); this.pictures = {}; this.chosen = {}; this.dragging = false; this.palette = null; }
   get value() { return this.data.live.home?.value; }
   show() { this.data.want('home', 'home', 'home'); clearInterval(this.timer); this.data.load('home'); this.timer = setInterval(() => this.data.load('home'), 5000); }
   hide() { clearInterval(this.timer); this.timer = null; }
@@ -28,8 +29,13 @@ export class Devices {
   view() {
     const v = this.value;
     if (!v) return [h('p', { class: 'empty' }, 'Looking for your devices…')];
-    const of = (...k) => v.devices.filter((d) => k.includes(d.kind)), big = [...of('climate').map((d) => this.thermostat(d)), ...of('camera').map((d) => this.camera(d))], speakers = of('speaker'), small = of('switch', 'lock', 'cover', 'scene');
-    return [v.error && h('p', { class: 'err' }, `Not up to date: ${v.error}.`), big.length > 0 && h('div', { class: 'bigs' }, big), speakers.length > 0 && h('div', { class: 'speakers' }, speakers.map((d) => this.speaker(d))), small.length > 0 && h('div', { class: 'smalls' }, small.map((d) => (d.dims ? this.dimmer(d) : this.toggle(d))))];
+    const error = v.error && h('p', { class: 'err' }, `Not up to date: ${v.error}.`), rooms = [...new Set(v.devices.map((d) => d.room))].sort((a, b) => !a - !b); // devices without a room go last
+    if (rooms.length < 2 && !rooms[0]) return [error, ...this.group(v.devices)];
+    return [error, ...rooms.flatMap((r) => [h('h2', { class: 'room' }, r || 'Other'), ...this.group(v.devices.filter((d) => d.room === r))])];
+  }
+  group(devices) {
+    const of = (...k) => devices.filter((d) => k.includes(d.kind)), big = [...of('climate').map((d) => this.thermostat(d)), ...of('camera').map((d) => this.camera(d))], speakers = of('speaker'), small = of('switch', 'lock', 'cover', 'vacuum', 'scene', 'sensor');
+    return [big.length > 0 && h('div', { class: 'bigs' }, big), speakers.length > 0 && h('div', { class: 'speakers' }, speakers.map((d) => this.speaker(d))), small.length > 0 && h('div', { class: 'smalls' }, small.map((d) => (d.kind === 'sensor' ? this.sensor(d) : d.dims ? this.dimmer(d) : this.toggle(d))))];
   }
 
   thermostat(d) {
@@ -65,12 +71,13 @@ export class Devices {
     const el = h('input', { type: 'range', class: 'slide-in', min: String(min), max: '100', 'aria-label': `${label}, ${d.name}`, disabled: off, onpointerdown: () => { this.dragging = true; }, onpointerup: drop, onpointercancel: drop,
       oninput: (e) => { fill(e.target); num.textContent = e.target.value + '%'; },
       onchange: (e) => { const v = +e.target.value; e.target.blur(); this.dragging = false; this.chosen[d.id] = { value: v, until: Date.now() + 4000 }; this.act(d, action, v); } });
-    const num = h('span', { class: 'num-in' }, now ? now + '%' : action === 'level' ? 'Off' : '0%');
+    const num = h('span', { class: 'num-in' }, now ? now + '%' : action === 'level' && !d.shade ? 'Off' : '0%');
     el.value = now; el.style.setProperty('--p', now + '%');
     return [el, num];
   }
   dimmer(d) {
-    return h('div', { class: 'dimmer' + (d.ok && d.state === 'on' ? ' on' : '') }, this.toggle(d), h('div', { class: 'slidebox' }, this.slider(d, 'Brightness', d.level, 1, 'level', !d.ok)));
+    return h('div', { class: 'dimmer' + (d.ok && d.state === 'on' ? ' on' : '') + (d.colors.length ? ' colorful' : '') }, this.toggle(d), h('div', { class: 'slidebox' }, this.slider(d, d.slide, d.level, d.shade ? 0 : 1, 'level', !d.ok), d.ok && d.colors.length > 0 && h('button', { class: 'round small', 'aria-label': `Color, ${d.name}`, 'aria-expanded': String(this.palette === d.id), onclick: () => { this.palette = this.palette === d.id ? null : d.id; this.ui.draw(); } }, h('i', { class: 'wheel' }))),
+      this.palette === d.id && h('div', { class: 'colors' }, d.colors.map((c) => h('button', { class: 'swatch', color: COLORS[c], 'aria-label': `${c}, ${d.name}`, onclick: () => this.act(d, 'color', c) }))));
   }
   speaker(d) {
     const can = (a) => d.ok && d.can.includes(a), off = ['off', 'standby'].includes(d.state), playing = ['playing', 'buffering'].includes(d.state);
@@ -84,18 +91,22 @@ export class Devices {
       can('volume') && d.volume !== null ? this.slider(d, 'Volume', d.volume, 0, 'volume') : can('louder') && [b('Quieter', 'minus', 'quieter'), b('Louder', 'plus', 'louder'), h('span', { class: 'soft' }, 'Volume')]));
   }
 
+  sensor(d) {
+    return h('div', { class: 'toggle' + (d.warn ? ' warn' : '') }, icon('gauge', 34, 2), h('span', null, h('b', null, d.name), h('small', null, d.ok ? d.value + (d.unit && (/^[°%]/.test(d.unit) ? '' : ' ') + d.unit) : 'Offline')));
+  }
+
   toggle(d) {
-    const on = { lock: ['unlocked', 'open', 'opening', 'unlocking'], cover: ['open', 'opening'] }[d.kind]?.includes(d.state) ?? d.state === 'on', moving = this.busy.has(d.id) || /ing$/.test(d.state);
-    const words = { switch: on ? 'On' : 'Off', lock: { locked: 'Locked', unlocked: 'Unlocked', jammed: 'Jammed' }[d.state] || 'Moving', cover: { open: 'Open', closed: 'Closed' }[d.state] || 'Moving', scene: 'Tap to start' }[d.kind];
-    const pic = { switch: 'bulb', lock: on ? 'unlock' : 'lock', cover: 'garage', scene: 'play' }[d.kind];
+    const on = { lock: ['unlocked', 'open', 'opening', 'unlocking'], cover: ['open', 'opening'], vacuum: ['cleaning'] }[d.kind]?.includes(d.state) ?? d.state === 'on', moving = this.busy.has(d.id) || (d.kind !== 'vacuum' && /ing$/.test(d.state));
+    const words = { switch: on ? 'On' : 'Off', lock: { locked: 'Locked', unlocked: 'Unlocked', jammed: 'Jammed' }[d.state] || 'Moving', cover: { open: 'Open', closed: 'Closed' }[d.state] || 'Moving', vacuum: { cleaning: 'Cleaning, tap to stop', docked: 'Docked, tap to clean', returning: 'Going home', paused: 'Paused', error: 'Needs help' }[d.state] || 'Tap to clean', scene: 'Tap to start' }[d.kind];
+    const pic = { switch: d.fan ? 'fan' : 'bulb', lock: on ? 'unlock' : 'lock', cover: d.shade ? 'blinds' : 'garage', vacuum: 'vacuum', scene: 'play' }[d.kind];
     const go = () => {
       if (d.kind === 'scene') { this.act(d, 'on'); this.ui.note(`Started ${d.name}.`); return; }
       if (on) return this.act(d, 'off');
-      if (d.kind === 'switch') return this.act(d, 'on');
+      if (d.kind === 'switch' || d.kind === 'vacuum' || d.shade) return this.act(d, 'on');
       const does = d.kind === 'lock' ? 'Unlock' : 'Open'; // a stray touch should never open a door
       this.ui.ask(`${does} ${d.name}?`, d.pin ? 'This needs the PIN.' : '', does, () => (d.pin ? this.ui.unlock(() => this.act(d, 'on')) : this.act(d, 'on')));
     };
-    return h('button', { class: 'toggle' + (on && d.ok ? (d.kind === 'switch' ? ' on' : ' warn') : ''), disabled: !d.ok || moving, 'aria-pressed': d.kind === 'switch' ? String(on) : null, onclick: go }, icon(pic, 34, 2), h('span', null, h('b', null, d.name), h('small', null, !d.ok ? 'Offline' : moving && d.kind !== 'scene' ? 'Working…' : words)));
+    return h('button', { class: 'toggle' + (on && d.ok ? (d.kind === 'switch' || d.kind === 'vacuum' ? ' on' : d.shade ? '' : ' warn') : ''), disabled: !d.ok || moving, 'aria-pressed': d.kind === 'switch' ? String(on) : null, onclick: go }, icon(pic, 34, 2), h('span', null, h('b', null, d.name), h('small', null, !d.ok ? 'Offline' : moving && d.kind !== 'scene' ? 'Working…' : words)));
   }
 
   // Live video goes straight from the camera to this screen; the frame only makes the introduction.

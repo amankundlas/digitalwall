@@ -228,7 +228,7 @@ def create_app(cfg, background=True):
             boot=boot, version=version, now=round(time.time() * 1000), today=now.date().isoformat(), tz=cfg["timezone"], clock=cfg["clock"], demo=cfg["demo"],
             revs=store.revs, theme=saved.get("theme", cfg["display"]["theme"]), seconds=saved.get("seconds", cfg["photos"]["seconds"]),
             night=cfg["night"], idle=cfg["display"]["idle_minutes"], crossfade=cfg["display"]["crossfade"], hide_mouse=cfg["display"]["hide_mouse"],
-            weather=weather.view(), sync=[*sync, *photos.status(), weather.status(), *([house.status()] if house.on else [])], devices=house.on, people=people(), lists=lists(),
+            weather=weather.view(), sync=[*sync, *photos.status(), weather.status(), *([house.status()] if house.on else [])], devices=house.on, alerts=bool(house.on and house.alerts), people=people(), lists=lists(),
             calendars=[{"key": c.key, "name": c.name, "color": c.spec["color"], "edit": bool(c.can_edit)} for c in calendars.all],
             pin_set=bool(cfg["pin"]), unlocked=pin.left(request.cookies.get("frame_pin")))
 
@@ -371,6 +371,8 @@ def create_app(cfg, background=True):
         house.refresh(age=3)
         return jsonify(house.view())
 
+    app.add_url_rule("/api/home/alert", "home_alert", lambda: jsonify(house.latest()))
+
     @app.post("/api/home/act")
     def home_act():
         d = request.json
@@ -448,13 +450,13 @@ def create_app(cfg, background=True):
                 except FetchError as e:
                     row["error"] = str(e)
             out.append(row)
-        found, trouble = [], None
+        found, ringers, trouble = [], [], None
         if cfg["home_assistant"]["url"]:
             try:
-                found = house.everything()
+                found, ringers = house.everything()
             except (FetchError, ValueError, KeyError) as e:
                 trouble = str(e) if isinstance(e, FetchError) else "Home Assistant's answer could not be read"
-        return jsonify(ready=accounts.ready, demo=cfg["demo"], accounts=out, home={"on": bool(cfg["home_assistant"]["url"]), "devices": found, "error": trouble})
+        return jsonify(ready=accounts.ready, demo=cfg["demo"], accounts=out, home={"on": bool(cfg["home_assistant"]["url"]), "devices": found, "alerts": ringers, "error": trouble})
 
     @app.post("/api/setup/begin")
     def begin():
@@ -522,6 +524,8 @@ def create_app(cfg, background=True):
         every(300, photos.scan_folders)
         if house.on:
             every(300, house.refresh)
+            if house.alerts:
+                every(5, house.listen)
         if photos.albums:
             every(3600, photos.scan_albums)
         every(3600, lambda: store.backup(local_now().date()) or True)

@@ -330,6 +330,34 @@ function displayMenu() {
     sec('Last updated', s.sync.map((x) => h('div', { class: 'sync' }, h('span', null, x.name), h('span', { class: x.error ? 'err' : '' }, x.error && x.fetched ? 'Not since ' + ago(x.fetched) : x.fetched ? ago(x.fetched) : x.error ? 'Not working yet' : 'Waiting'), x.error && h('small', null, x.error))), s.demo && h('p', { class: 'soft' }, 'Showing sample data.'))));
 }
 
+// --- doorbell and movement
+let heard = null;
+async function listen() {
+  let wait = 2000;
+  if (D.s?.alerts) {
+    try {
+      const a = await api('home/alert');
+      if (a && a.n !== heard) { heard = a.n; ring(a); }
+    } catch { wait = 5000; }
+  }
+  setTimeout(listen, wait);
+}
+function ring(a) {
+  if (isNight(now()) && !a.night) return;
+  if (a.sound) chime();
+  if (S.dialog) return note(a.name); // never close something that is being typed
+  S.nightNow = false; S.touched = Date.now();
+  if (a.camera) house.watch({ id: a.camera, name: a.name });
+  else dialog({ view: () => box('info', '', h('h2', { class: 'title ringing' }, icon('bell', 48), a.name), h('div', { class: 'acts' }, primary('OK', close, null))) });
+}
+function chime() {
+  try {
+    const c = new AudioContext();
+    [[0, 659], [0.45, 523]].forEach(([at, hz]) => { const o = c.createOscillator(), g = c.createGain(); o.frequency.value = hz; g.gain.setValueAtTime(0.4, c.currentTime + at); g.gain.exponentialRampToValueAtTime(0.001, c.currentTime + at + 1.2); o.connect(g).connect(c.destination); o.start(c.currentTime + at); o.stop(c.currentTime + at + 1.3); });
+    setTimeout(() => c.close(), 3000);
+  } catch { /* no sound on this screen */ }
+}
+
 // --- once a second: a cheap look at the clock; everything else only when the minute changes
 setInterval(() => {
   if (!D.s) return;
@@ -337,4 +365,4 @@ setInterval(() => {
   if ((S.screen !== 'home' && S.screen !== 'full' || S.dialog || S.paused) && idle > D.s.idle * 60000 && !(S.dialog?.stay > Date.now())) { S.screen = 'home'; S.dialog = null; S.paused = false; S.removing = false; draw(); }
   if (t.time !== minute) { minute = t.time; draw(); }
 }, 1000);
-D.start();
+D.start(); listen();

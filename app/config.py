@@ -25,7 +25,7 @@ DEFAULTS = {
     "calendars": [],
     "people": [],
     "lists": ["Groceries", "To-do"],
-    "home_assistant": {"url": "", "doors_need_pin": False, "devices": []},
+    "home_assistant": {"url": "", "doors_need_pin": False, "devices": [], "alerts": []},
     "allowed_hosts": [],
 }
 DEMO_CALENDARS = [

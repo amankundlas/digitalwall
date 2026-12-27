@@ -89,7 +89,9 @@ These come through [Home Assistant](https://www.home-assistant.io), a free app t
 4. In `config.yaml`, set `url: http://host.docker.internal:8123` under `home_assistant`, then run `docker compose up -d`.
 5. Open `/setup` on the frame. It lists each device with a line to copy into `config.yaml`. Add the ones you want, then run `docker compose restart`.
 
-A **Devices** button then appears. Lights that can dim get a brightness slider. Speakers and TVs get volume, mute, play, pause and skip, as far as each one allows. Choose what to play from your phone or by voice, as before. Unlocking a door or opening a garage always asks "are you sure". Set `doors_need_pin: true` to ask for the PIN too. Live camera views stop after 5 minutes.
+A **Devices** button then appears. Lights that can dim get a brightness slider, and color lights a few colors. Fans get a speed, blinds a position, and robot vacuums start and go home. Sensors show their reading. Add `room: Kitchen` to a device to group the screen by room. Speakers and TVs get volume, mute, play, pause and skip, as far as each one allows. Choose what to play from your phone or by voice, as before. Unlocking a door or opening a garage always asks "are you sure". Set `doors_need_pin: true` to ask for the PIN too. Live camera views stop after 5 minutes.
+
+**Doorbell and movement alerts:** the setup page also lists what can alert you. Copy a line under `alerts` in `home_assistant`, and the wall shows it within a few seconds, with the camera if you name one. This works on the wall screen only; phones get theirs from the Google Home or Home Assistant app. A chime needs a speaker on the wall screen. In Home Assistant, check that your doorbell reports a press before relying on this, as some models do not.
 
 If the frame cannot reach Home Assistant, a firewall on the computer may be blocking it. Allow port 8123 from Docker, or use the computer's own IP address in `url`.
 
@@ -129,7 +131,7 @@ An outline for the next phase, not yet tested on a Pi. The Pi only shows the pag
 2. Connect the monitor by HDMI, and by USB for touch.
 3. Start Chromium at login by adding this to `~/.config/labwc/autostart`:
    ```
-   chromium --kiosk --noerrdialogs --disable-infobars --password-store=basic "http://<frame address>:8080/?wall" &
+   chromium --kiosk --noerrdialogs --disable-infobars --password-store=basic --autoplay-policy=no-user-gesture-required "http://<frame address>:8080/?wall" &
    ```
 4. Set `hide_mouse: true` in `config.yaml`.
 5. Night mode shows a dim clock. To turn the panel fully off instead, run `wlopm --off '*'` and `wlopm --on '*'` on a schedule.
