@@ -30,7 +30,7 @@ class Accounts:
 
     @property
     def redirect(self):
-        return f"http://localhost:{self.cfg['port']}/auth/google/callback"
+        return f"http://127.0.0.1:{self.cfg['port']}/auth/google/callback"
 
     def signed_in(self, name):
         return bool((load_json(self.folder / f"{name}.json") or {}).get("refresh_token"))
