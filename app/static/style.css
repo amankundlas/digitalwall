@@ -314,6 +314,27 @@ h3 { font-size: 21px; line-height: 30px; font-weight: 600; color: var(--soft); m
 .toggle.warn { background: var(--accent); color: #1E1B24; }
 .toggle.on small, .toggle.warn small { color: #1E1B24; }
 .toggle:disabled, .camera:disabled { opacity: 0.6; cursor: default; }
+.smalls { align-items: start; }
+.dimmer { min-width: 0; border-radius: 24px; background: var(--card); }
+.dimmer.on { background: #F2C14E; color: #1E1B24; }
+.dimmer .toggle { width: 100%; background: none; }
+.dimmer .slidebox { padding: 0 24px 20px; }
+.slidebox { display: flex; align-items: center; gap: 16px; }
+.num-in { width: 62px; flex: none; text-align: right; font-size: 21px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.slide-in { --track: var(--line); flex: 1; min-width: 0; height: 48px; margin: 0; background: none; appearance: none; -webkit-appearance: none; cursor: pointer; touch-action: pan-y; }
+.slide-in::-webkit-slider-runnable-track { height: 14px; border-radius: 7px; background: linear-gradient(to right, var(--ink) var(--p), var(--track) var(--p)); }
+.slide-in::-webkit-slider-thumb { -webkit-appearance: none; width: 36px; height: 36px; margin-top: -11px; border-radius: 50%; background: var(--bg); border: 4px solid var(--ink); }
+.slide-in::-moz-range-track { height: 14px; border-radius: 7px; background: linear-gradient(to right, var(--ink) var(--p), var(--track) var(--p)); }
+.slide-in::-moz-range-thumb { width: 28px; height: 28px; border-radius: 50%; background: var(--bg); border: 4px solid var(--ink); }
+.dimmer.on .slide-in { --ink: #1E1B24; --bg: #FFFFFF; --track: rgba(30, 27, 36, 0.24); }
+.speakers { display: grid; grid-template-columns: repeat(auto-fill, minmax(560px, 1fr)); gap: 16px; }
+.speaker { padding: 20px 24px; display: flex; flex-direction: column; gap: 12px; }
+.sound { display: flex; align-items: center; gap: 16px; }
+.what-on { flex: 1; min-width: 0; }
+.what-on h2, .what-on p { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.what-on h2 { font-size: 27px; line-height: 34px; }
+.what-on p { font-size: 21px; line-height: 28px; color: var(--soft); }
+.speaker .round, .speaker .chip { background: var(--bg); }
 .livebox { width: 1500px; padding: 24px 32px 32px; }
 .livebox .bar-top { margin-bottom: 16px; }
 .livebox .bar-top > span { font-size: 32px; font-weight: 700; color: var(--ink); }
@@ -339,3 +360,12 @@ h3 { font-size: 21px; line-height: 30px; font-weight: 600; color: var(--soft); m
 .phone .toggle b { font-size: 17px; line-height: 22px; }
 .phone .toggle svg { width: 26px; }
 .phone .quiet { padding: 12px 20px; }
+.phone .speakers { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.phone .speaker { padding: 14px 16px; border-radius: 18px; gap: 8px; }
+.phone .what-on h2 { font-size: 18px; line-height: 24px; }
+.phone .what-on p { font-size: 15px; line-height: 20px; }
+.phone input.slide-in { width: auto; height: 44px; padding: 0; border: 0; border-radius: 0; background: none; }
+.phone .slidebox { gap: 10px; }
+.phone .num-in { width: 44px; font-size: 15px; }
+.phone .dimmer { border-radius: 18px; }
+.phone .dimmer .slidebox { padding: 0 14px 10px; }

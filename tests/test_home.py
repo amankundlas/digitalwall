@@ -129,3 +129,38 @@ def test_hidden_until_set_up_and_sample_devices_in_demo(make_cfg):
     assert d.get("/api/state").json["devices"] is True
     assert d.post("/api/home/act", json={"id": "light.porch", "action": "on"}).json["devices"][3]["state"] == "on"
     assert next(x for x in d.post("/api/home/act", json={"id": "climate.sample", "action": "mode", "value": "heat_cool"}).json["devices"])["low"] == 66
+
+
+@pytest.fixture
+def sound(make_cfg, pretend):
+    row = lambda i, s, **a: {"entity_id": i, "state": s, "attributes": a}
+    pretend.states = [row("light.dim", "on", brightness=128, supported_color_modes=["color_temp", "xy"]), row("light.plain", "on", supported_color_modes=["onoff"]), row("light.dark", "off", brightness=None, supported_color_modes=["brightness"]),
+                      row("media_player.den", "playing", volume_level=0.29, is_volume_muted=False, media_title="Song", media_artist="Band", entity_picture="/x?token=abc", supported_features=1 | 4 | 8 | 16384), row("media_player.tv", "off", supported_features=128 | 1024)]
+    cfg = f"home_assistant: {{url: 'http://127.0.0.1:{pretend.server_port}', devices: [{', '.join(r['entity_id'] for r in pretend.states)}]}}"
+    c = create_app(make_cfg(cfg, HOME_ASSISTANT_TOKEN=KEY), background=False).test_client()
+    c.devices = c.get("/api/home")
+    return c
+
+
+def test_brightness_and_volume_are_shown(sound):
+    d = {x["id"]: x for x in sound.devices.json["devices"]}
+    assert [(d[i]["dims"], d[i]["level"]) for i in ("light.dim", "light.dark")] == [(True, 50), (True, 0)] and d["light.plain"]["dims"] is False
+    den, tv = d["media_player.den"], d["media_player.tv"]
+    assert (den["volume"], den["muted"], den["title"], den["artist"]) == (29, False, "Song", "Band") and set(den["can"]) == {"pause", "volume", "mute", "play"}
+    assert tv["volume"] is None and set(tv["can"]) == {"on", "louder", "quieter"}
+    assert "token=" not in sound.devices.text
+
+
+def test_brightness_and_volume_reach_home_assistant(sound, pretend):
+    den = "media_player.den"
+    for i, action, value in (("light.dark", "level", 40), (den, "volume", 0), (den, "volume", 55), (den, "mute", True), (den, "pause", None), ("media_player.tv", "on", None), ("media_player.tv", "louder", None)):
+        assert sound.post("/api/home/act", json={"id": i, "action": action, "value": value}).status_code == 200
+    assert [(p.removeprefix("/api/services/"), {k: v for k, v in d.items() if k != "entity_id"}) for p, d in pretend.calls] == [
+        ("light/turn_on", {"brightness_pct": 40}), ("media_player/volume_set", {"volume_level": 0}), ("media_player/volume_set", {"volume_level": 0.55}), ("media_player/volume_mute", {"is_volume_muted": True}),
+        ("media_player/media_pause", {}), ("media_player/turn_on", {}), ("media_player/volume_up", {})]
+
+
+@pytest.mark.parametrize("i,action,value", [("light.dim", "level", 0), ("light.dim", "level", 101), ("light.dim", "level", True), ("light.dim", "level", "50"), ("light.dim", "volume", 5), ("media_player.den", "volume", -1), ("media_player.den", "volume", 5.5),
+                                            ("media_player.den", "volume", None), ("media_player.den", "mute", "yes"), ("media_player.den", "next", None), ("media_player.den", "level", 5), ("media_player.tv", "volume", 5)])
+def test_wrong_levels_are_refused(sound, pretend, i, action, value):
+    assert sound.post("/api/home/act", json={"id": i, "action": action, "value": value}).status_code == 409 and pretend.calls == []

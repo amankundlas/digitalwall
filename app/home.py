@@ -1,4 +1,4 @@
-"""Lights, locks, thermostats and cameras, by way of Home Assistant. Its key stays here; the browser never sees it.
+"""Lights, speakers, locks, thermostats and cameras, by way of Home Assistant. Its key stays here; the browser never sees it.
 
 Only devices named in config.yaml can be seen or used, whatever else the key could reach.
 """
@@ -16,12 +16,27 @@ import websocket
 from .net import FetchError, fetch, load_json, save
 
 log = logging.getLogger("frame.home")
-KINDS = {"climate": "climate", "camera": "camera", "light": "switch", "switch": "switch", "fan": "switch", "input_boolean": "switch", "lock": "lock", "cover": "cover", "scene": "scene", "script": "scene"}
+KINDS = {"climate": "climate", "camera": "camera", "light": "switch", "switch": "switch", "fan": "switch", "input_boolean": "switch", "lock": "lock", "cover": "cover", "scene": "scene", "script": "scene", "media_player": "speaker"}
 # (kind, action) -> service. Anything not here cannot be asked for.
 SERVICES = {("switch", "on"): "turn_on", ("switch", "off"): "turn_off", ("lock", "on"): "unlock", ("lock", "off"): "lock", ("cover", "on"): "open_cover", ("cover", "off"): "close_cover", ("scene", "on"): "turn_on",
-            ("climate", "set"): "set_temperature", ("climate", "mode"): "set_hvac_mode", ("climate", "preset"): "set_preset_mode"}
+            ("climate", "set"): "set_temperature", ("climate", "mode"): "set_hvac_mode", ("climate", "preset"): "set_preset_mode", ("light", "level"): "turn_on",
+            ("speaker", "on"): "turn_on", ("speaker", "off"): "turn_off", ("speaker", "play"): "media_play", ("speaker", "pause"): "media_pause", ("speaker", "next"): "media_next_track", ("speaker", "previous"): "media_previous_track",
+            ("speaker", "volume"): "volume_set", ("speaker", "mute"): "volume_mute", ("speaker", "louder"): "volume_up", ("speaker", "quieter"): "volume_down"}
+# What a speaker or TV says it can do, as Home Assistant's supported_features numbers.
+SPEAKER_CAN = {"pause": 1, "volume": 4, "mute": 8, "previous": 16, "next": 32, "on": 128, "off": 256, "louder": 1024, "quieter": 1024, "play": 16384}
 NEEDS_PIN = {("lock", "on"), ("cover", "on")}
 LIVE_SECONDS = 300
+
+
+def speaker_can(s):
+    has = s.get("supported_features") or 0
+    return [name for name, bit in SPEAKER_CAN.items() if has & bit]
+
+
+def percent(value, lowest):
+    if not isinstance(value, int) or isinstance(value, bool) or not lowest <= value <= 100:
+        raise HomeError("That level is out of range.")
+    return value
 
 
 class HomeError(Exception):
@@ -75,7 +90,8 @@ class Home:
 
     @staticmethod
     def _slim(r):
-        keep = ("friendly_name", "current_temperature", "temperature", "target_temp_low", "target_temp_high", "target_temp_step", "min_temp", "max_temp", "hvac_modes", "hvac_action", "preset_mode", "preset_modes", "current_humidity", "device_class")
+        keep = ("friendly_name", "current_temperature", "temperature", "target_temp_low", "target_temp_high", "target_temp_step", "min_temp", "max_temp", "hvac_modes", "hvac_action", "preset_mode", "preset_modes", "current_humidity", "device_class",
+                "brightness", "supported_color_modes", "volume_level", "is_volume_muted", "media_title", "media_artist", "supported_features")
         return {"state": r["state"], **{k: r["attributes"][k] for k in keep if r["attributes"].get(k) is not None}}
 
     def view(self):
@@ -89,6 +105,11 @@ class Home:
             if kind == "climate":
                 row |= {"now": s.get("current_temperature"), "set": s.get("temperature"), "low": s.get("target_temp_low"), "high": s.get("target_temp_high"), "step": s.get("target_temp_step") or 1, "min": s.get("min_temp"), "max": s.get("max_temp"),
                         "modes": [m for m in s.get("hvac_modes", []) if m in ("off", "heat", "cool", "heat_cool", "auto")], "action": s.get("hvac_action"), "humidity": s.get("current_humidity"), "eco": s.get("preset_mode") == "eco", "has_eco": "eco" in s.get("preset_modes", [])}
+            if d["id"].startswith("light."):
+                row |= {"dims": any(m not in ("onoff", "unknown") for m in s.get("supported_color_modes", [])), "level": max(1, round((s.get("brightness") or 0) / 2.55)) if state == "on" else 0}
+            if kind == "speaker":
+                loud = s.get("volume_level")
+                row |= {"volume": None if loud is None else round(loud * 100), "muted": bool(s.get("is_volume_muted")), "title": s.get("media_title") or "", "artist": s.get("media_artist") or "", "can": speaker_can(s)}
             out.append(row)
         return {"devices": out, "fetched": self.fetched, "error": self.error}
 
@@ -112,11 +133,21 @@ class Home:
     def act(self, eid, action, value=None):
         domain = self._known(eid).split(".")[0]
         kind, data = KINDS[domain], {"entity_id": eid}
-        service = SERVICES.get((kind, action))
+        service = SERVICES.get((kind, action)) or SERVICES.get((domain, action))
         if not service:
             raise HomeError("That device cannot do that here.")
         s = self.states.get(eid, {})
-        if action == "set":
+        if kind == "speaker" and action not in speaker_can(s):
+            raise HomeError("That device cannot do that here.")
+        if action == "level":
+            data["brightness_pct"] = percent(value, 1)
+        elif action == "volume":
+            data["volume_level"] = percent(value, 0) / 100
+        elif action == "mute":
+            if not isinstance(value, bool):
+                raise HomeError("That device cannot do that here.")
+            data["is_volume_muted"] = value
+        elif action == "set":
             lo, hi = s.get("min_temp", -50), s.get("max_temp", 150)
             number = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and lo <= v <= hi
             if isinstance(value, list) and len(value) == 2 and all(map(number, value)) and value[0] < value[1]:
@@ -262,9 +293,11 @@ class SampleHome(Home):
     """Pretend devices, so the screen can be tried before anything is connected."""
 
     def __init__(self, cfg, store):
-        ids = {"climate.sample": "Downstairs", "camera.sample": "Backyard", "light.kitchen": "Kitchen", "light.porch": "Porch light", "switch.tree": "Tree lights", "lock.front": "Front door", "cover.garage": "Garage", "scene.movie": "Movie night"}
+        ids = {"climate.sample": "Downstairs", "camera.sample": "Backyard", "light.kitchen": "Kitchen", "light.porch": "Porch light", "switch.tree": "Tree lights", "lock.front": "Front door", "cover.garage": "Garage", "scene.movie": "Movie night", "media_player.kitchen": "Kitchen speaker"}
         super().__init__({**cfg, "ha_token": "sample", "home_assistant": {"url": "sample:", "doors_need_pin": cfg["home_assistant"]["doors_need_pin"], "devices": [{"id": i, "name": n} for i, n in ids.items()]}}, store)
-        self.rows = {i: {"entity_id": i, "state": s, "attributes": {}} for i, s in zip(ids, ("heat", "idle", "on", "off", "on", "locked", "closed", "unknown"))}
+        self.rows = {i: {"entity_id": i, "state": s, "attributes": {}} for i, s in zip(ids, ("heat", "idle", "on", "off", "on", "locked", "closed", "unknown", "playing"))}
+        self.rows["light.kitchen"]["attributes"] = {"brightness": 153, "supported_color_modes": ["brightness"]}
+        self.rows["media_player.kitchen"]["attributes"] = {"volume_level": 0.35, "is_volume_muted": False, "media_title": "Morning Mix", "media_artist": "Sample radio", "supported_features": 1 | 4 | 8 | 16 | 32 | 16384}
         self.rows["climate.sample"]["attributes"] = {"current_temperature": 68, "temperature": 70, "min_temp": 50, "max_temp": 90, "hvac_modes": ["off", "heat", "cool", "heat_cool"], "hvac_action": "heating", "preset_mode": "none", "preset_modes": ["none", "eco"], "current_humidity": 41}
 
     def _call(self, method, path, json=None, **kw):
@@ -282,7 +315,17 @@ class SampleHome(Home):
             row["state"], a["preset_mode"] = json["hvac_mode"], "none"
             both = row["state"] == "heat_cool"
             a.update(temperature=None if both or row["state"] == "off" else 70, target_temp_low=66 if both else None, target_temp_high=74 if both else None)
+        elif service == "volume_set":
+            a["volume_level"] = json["volume_level"]
+        elif service == "volume_mute":
+            a["is_volume_muted"] = json["is_volume_muted"]
+        elif service in ("media_play", "media_pause"):
+            row["state"] = "playing" if service == "media_play" else "paused"
+        elif service.startswith("media_"):
+            pass
         else:
+            if "brightness_pct" in json:
+                a["brightness"] = round(json["brightness_pct"] * 2.55)
             row["state"] = {"turn_on": "on", "turn_off": "off", "unlock": "unlocked", "lock": "locked", "open_cover": "open", "close_cover": "closed"}[service]
         if row["entity_id"].startswith("climate"):
             goal = a.get("temperature") or 70

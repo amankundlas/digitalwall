@@ -1,4 +1,4 @@
-// Thermostats, cameras, lights and locks. Used by the wall screen and the phone page.
+// Thermostats, cameras, lights, speakers and locks. Used by the wall screen and the phone page.
 import { h, icon, api } from './common.js';
 
 const DOES = { heating: 'Heating', cooling: 'Cooling', idle: 'Idle', fan: 'Fan on', drying: 'Drying', off: 'Off', preheating: 'Warming up', defrosting: 'Defrosting' };
@@ -7,7 +7,7 @@ const deg = (n) => (n === null || n === undefined ? '–' : `${Math.round(n * 10
 
 export class Devices {
   // ui: draw(), note(text), ask(title, text, ok, then), unlock(then), live(element, stop)
-  constructor(data, ui) { this.data = data; this.ui = ui; this.waiting = {}; this.busy = new Set(); this.pictures = {}; }
+  constructor(data, ui) { this.data = data; this.ui = ui; this.waiting = {}; this.busy = new Set(); this.pictures = {}; this.chosen = {}; this.dragging = false; }
   get value() { return this.data.live.home?.value; }
   show() { this.data.want('home', 'home', 'home'); clearInterval(this.timer); this.data.load('home'); this.timer = setInterval(() => this.data.load('home'), 5000); }
   hide() { clearInterval(this.timer); this.timer = null; }
@@ -28,8 +28,8 @@ export class Devices {
   view() {
     const v = this.value;
     if (!v) return [h('p', { class: 'empty' }, 'Looking for your devices…')];
-    const of = (...k) => v.devices.filter((d) => k.includes(d.kind)), big = [...of('climate').map((d) => this.thermostat(d)), ...of('camera').map((d) => this.camera(d))], small = of('switch', 'lock', 'cover', 'scene');
-    return [v.error && h('p', { class: 'err' }, `Not up to date: ${v.error}.`), big.length > 0 && h('div', { class: 'bigs' }, big), small.length > 0 && h('div', { class: 'smalls' }, small.map((d) => this.toggle(d)))];
+    const of = (...k) => v.devices.filter((d) => k.includes(d.kind)), big = [...of('climate').map((d) => this.thermostat(d)), ...of('camera').map((d) => this.camera(d))], speakers = of('speaker'), small = of('switch', 'lock', 'cover', 'scene');
+    return [v.error && h('p', { class: 'err' }, `Not up to date: ${v.error}.`), big.length > 0 && h('div', { class: 'bigs' }, big), speakers.length > 0 && h('div', { class: 'speakers' }, speakers.map((d) => this.speaker(d))), small.length > 0 && h('div', { class: 'smalls' }, small.map((d) => (d.dims ? this.dimmer(d) : this.toggle(d))))];
   }
 
   thermostat(d) {
@@ -55,6 +55,33 @@ export class Devices {
   }
   camera(d) {
     return h('button', { class: 'card camera', 'aria-label': `Live view, ${d.name}`, disabled: !d.ok, onclick: () => this.watch(d) }, icon('video', 64, 1.8), d.ok && this.picture(d), h('span', { class: 'camname' }, d.name, h('small', null, d.ok ? 'Tap for live view' : 'Offline')));
+  }
+
+  // One change is sent when the finger lifts. The chosen value shows until the device has had time to report back.
+  slider(d, label, value, min, action, off) {
+    const c = this.chosen[d.id], now = c && c.until > Date.now() ? c.value : value;
+    const fill = (e) => e.style.setProperty('--p', e.value + '%');
+    const drop = () => { if (!this.dragging) return; this.dragging = false; setTimeout(() => this.ui.draw(), 80); };
+    const el = h('input', { type: 'range', class: 'slide-in', min: String(min), max: '100', 'aria-label': `${label}, ${d.name}`, disabled: off, onpointerdown: () => { this.dragging = true; }, onpointerup: drop, onpointercancel: drop,
+      oninput: (e) => { fill(e.target); num.textContent = e.target.value + '%'; },
+      onchange: (e) => { const v = +e.target.value; e.target.blur(); this.dragging = false; this.chosen[d.id] = { value: v, until: Date.now() + 4000 }; this.act(d, action, v); } });
+    const num = h('span', { class: 'num-in' }, now ? now + '%' : action === 'level' ? 'Off' : '0%');
+    el.value = now; el.style.setProperty('--p', now + '%');
+    return [el, num];
+  }
+  dimmer(d) {
+    return h('div', { class: 'dimmer' + (d.ok && d.state === 'on' ? ' on' : '') }, this.toggle(d), h('div', { class: 'slidebox' }, this.slider(d, 'Brightness', d.level, 1, 'level', !d.ok)));
+  }
+  speaker(d) {
+    const can = (a) => d.ok && d.can.includes(a), off = ['off', 'standby'].includes(d.state), playing = ['playing', 'buffering'].includes(d.state);
+    const b = (label, ic, action, value) => h('button', { class: 'round', 'aria-label': `${label}, ${d.name}`, disabled: this.busy.has(d.id), onclick: () => this.act(d, action, value) }, icon(ic, 28, 2.4));
+    const chip = (label, action) => h('button', { class: 'chip', 'aria-label': `${label} ${d.name}`, onclick: () => this.act(d, action) }, label);
+    const words = !d.ok ? 'Offline' : off ? 'Off' : d.title ? [d.title, d.artist].filter(Boolean).join(', ') : playing ? 'Playing' : d.state === 'paused' ? 'Paused' : 'Nothing playing';
+    return h('section', { class: 'card speaker' }, h('div', { class: 'sound' }, h('div', { class: 'what-on' }, h('h2', null, d.name), h('p', null, words)),
+      d.ok && !off && (d.title || playing || d.state === 'paused') && h('div', { class: 'arrows' }, can('previous') && b('Previous', 'prev', 'previous'), playing ? can('pause') && b('Pause', 'pause', 'pause') : can('play') && b('Play', 'play', 'play'), can('next') && b('Next', 'next', 'next')),
+      off ? can('on') && chip('Turn on', 'on') : can('off') && chip('Turn off', 'off')),
+    d.ok && !off && h('div', { class: 'slidebox' }, can('mute') && b(d.muted ? 'Sound on' : 'Mute', d.muted ? 'mute' : 'speaker', 'mute', !d.muted),
+      can('volume') && d.volume !== null ? this.slider(d, 'Volume', d.volume, 0, 'volume') : can('louder') && [b('Quieter', 'minus', 'quieter'), b('Louder', 'plus', 'louder'), h('span', { class: 'soft' }, 'Volume')]));
   }
 
   toggle(d) {

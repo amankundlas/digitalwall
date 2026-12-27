@@ -20,7 +20,7 @@ const calOf = (e) => D.s.calendars.find((c) => c.key === e.cal) || { color: '#C6
 async function send(path, data) { try { await api(path, data); S.note = ''; D.check(); return true; } catch (e) { S.note = e.message; draw(true); return false; } }
 
 function draw(force) {
-  if (!D.s || (S.form && !force) || (typing() && !force)) return;
+  if (!D.s || (house.dragging && S.tab === 'house') || (S.form && !force) || (typing() && !force)) return;
   if (S.stop && !S.form) { S.stop(); S.stop = null; }
   if ((S.tab === 'house') !== house.showing) S.tab === 'house' ? house.show() : house.hide();
   const t = now(), tab = (id, ic, label) => h('button', { 'aria-current': S.tab === id ? 'page' : null, onclick: () => { S.tab = id; S.form = null; S.note = ''; scrollTo(0, 0); draw(true); } }, icon(ic, 24), label);

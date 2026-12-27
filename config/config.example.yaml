@@ -54,7 +54,7 @@ people:
 # The first one gets store aisles and meal ingredients. More can be added on the Lists screen.
 lists: [Groceries, To-do, Costco]
 
-# Thermostats, cameras, lights, locks and more, through Home Assistant. The setup page lists what you can add.
+# Thermostats, cameras, lights, speakers, locks and more, through Home Assistant. The setup page lists what you can add.
 home_assistant:
   url: ""                # e.g. http://host.docker.internal:8123
   doors_need_pin: false  # true asks for the PIN before unlocking a door or opening a garage
@@ -62,5 +62,6 @@ home_assistant:
 #    - {id: climate.downstairs, name: Downstairs}
 #    - {id: camera.front_door, name: Front door}
 #    - light.kitchen
+#    - {id: media_player.kitchen, name: Kitchen speaker}
 
 allowed_hosts: []        # only if you open the frame by a custom name, e.g. [frame.example.com]
