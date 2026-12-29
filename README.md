@@ -16,6 +16,8 @@ docker compose up -d --build
 
 Open `http://localhost:8080`, or `http://<computer's IP address>:8080` from another device. A phone gets the phone page by itself. Add `?wall` or `?phone` to the address to choose. The sample PIN is **1234**, and sample changes reset when it restarts on a new day.
 
+On the wall, the arrow at the top right of the photo hides the calendar so the photo fills the space. Tap it again to bring the calendar back. Each screen remembers its own choice.
+
 ## Use your own
 
 ```

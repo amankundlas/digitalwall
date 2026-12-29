@@ -30,6 +30,7 @@ svg { flex: none; display: block; }
 #stage { position: absolute; width: 1920px; height: 1080px; overflow: hidden; background: var(--bg); color: var(--ink); }
 #photos { position: absolute; inset: 0 576px 0 0; overflow: hidden; background: #000; }
 #photos.full { right: 0; }
+#photos.wide { right: 96px; }
 #photos.away { visibility: hidden; }
 .slide { position: absolute; inset: 0; display: flex; gap: 6px; background: #000; opacity: 0; }
 .slide.in { opacity: 1; transition: opacity 1.4s linear; }
@@ -46,9 +47,11 @@ svg { flex: none; display: block; }
 #body.scr-full { right: 0; }
 .cover { position: absolute; inset: 0; width: 100%; height: 100%; }
 .photo-touch { position: absolute; inset: 0 480px 0 0; }
+.photo-touch.wide { right: 0; }
 .glass { position: absolute; width: 92px; height: 92px; border-radius: 46px; background: rgba(30, 27, 36, 0.8); color: #FFF; display: flex; align-items: center; justify-content: center; gap: 14px; font-size: 25px; font-weight: 600; }
 .glass.prev { left: 32px; top: 494px; }
 .glass.next { right: 32px; top: 494px; }
+.glass.fold { right: 24px; top: 24px; width: 76px; height: 76px; }
 .glass-row { position: absolute; left: 0; right: 0; bottom: 40px; display: flex; justify-content: center; gap: 16px; }
 .glass.wide { position: static; width: auto; height: 76px; padding: 0 32px; }
 .panel { position: absolute; top: 0; right: 0; width: 480px; height: 1080px; padding: 30px 26px 26px; display: flex; flex-direction: column; background: var(--bg); }
@@ -95,7 +98,7 @@ header h1 { font-size: 50px; line-height: 60px; font-weight: 600; white-space: n
 .wall .quiet { background: var(--card); font-size: 23px; font-weight: 600; }
 .round { width: 60px; height: 60px; flex: none; border-radius: 50%; background: var(--card); display: flex; align-items: center; justify-content: center; }
 .round.small { width: 56px; height: 56px; }
-.arrows { display: flex; gap: 8px; }
+.arrows { display: flex; align-items: center; gap: 8px; }
 .seg { display: flex; gap: 4px; padding: 4px; border-radius: 32px; background: var(--card); }
 .chip { height: 56px; padding: 0 24px; border-radius: 28px; background: var(--card); font-size: 22px; font-weight: 600; white-space: nowrap; display: flex; align-items: center; gap: 10px; }
 .chip[aria-pressed='true'] { background: var(--ink); color: var(--bg); }

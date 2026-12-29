@@ -287,6 +287,8 @@ class Home:
         kind = r.headers.get("Content-Type", "").split(";")[0].strip().replace("image/jpg", "image/jpeg")
         if kind not in ("image/jpeg", "image/png", "image/webp") or not body:
             raise FetchError("the camera sent no picture")
+        if kind == "image/png" and len(body) < 4096:  # Home Assistant's stand-in drawing for cameras that only do live video
+            raise FetchError("this camera has no still picture")
         return body, kind
 
     def _socket(self):

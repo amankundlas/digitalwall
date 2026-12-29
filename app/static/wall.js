@@ -4,6 +4,7 @@ import { Devices } from './devices.js';
 
 const saved = () => { try { return JSON.parse(localStorage.getItem('hidden') || '[]'); } catch { return []; } };
 const S = { screen: 'home', from: null, month: null, off: new Set(saved()), paused: false, dialog: null, nightNow: false, touched: Date.now(), removing: false };
+const small = { get on() { try { return localStorage.getItem('calendar') === 'hidden'; } catch { return !!this.now; } }, set on(v) { this.now = v; try { localStorage.setItem('calendar', v ? 'hidden' : 'shown'); } catch { /* lasts until the page reloads */ } } }; // each screen remembers its own choice
 const stage = h('div', { id: 'stage' }), photoBox = h('div', { id: 'photos' }), body = h('div', { id: 'body' }), rail = h('nav', { id: 'rail', 'aria-label': 'Screens' }), layer = h('div', { id: 'layer' }), night = h('button', { id: 'night', 'aria-label': 'Wake the screen', onclick: wake });
 stage.append(photoBox, body, rail, layer, night);
 document.body.append(stage);
@@ -59,7 +60,7 @@ function draw() {
   D.want('slides', 'photos', 'photos'); D.want('week', `events?start=${t.date}&days=7`, 'events');
   D.want('lists', 'lists', 'lists'); D.want('chores', 'chores', 'chores'); D.want('meals', `meals?start=${t.date}`, 'meals');
   night.hidden = !dark;
-  photoBox.className = full ? 'full' : home ? '' : 'away';
+  photoBox.className = full ? 'full' : !home ? 'away' : small.on ? 'wide' : '';
   rail.hidden = full;
   show.fade = D.s.crossfade; show.seconds = D.s.seconds;
   show.run(!dark && (home || full) && !S.paused);
@@ -125,29 +126,31 @@ function homeView(t) {
       h('div', { class: 'what' }, list.slice(0, max).map(line), list.length > max && h('div', { class: 'more' }, `+${list.length - max} more`), week && !list.length && h('div', { class: 'none' }, i || !week[day]?.length ? 'Nothing planned' : 'All done for today')));
   });
   return [
-    h('div', { class: 'photo-touch' }, h('button', { class: 'cover', 'aria-label': S.paused ? 'Play photos' : 'Pause photos', onclick: () => { S.paused = !S.paused; draw(); } }),
+    h('div', { class: 'photo-touch' + (small.on ? ' wide' : '') }, h('button', { class: 'cover', 'aria-label': S.paused ? 'Play photos' : 'Pause photos', onclick: () => { S.paused = !S.paused; draw(); } }),
       S.paused && [h('button', { class: 'glass prev', 'aria-label': 'Previous photo', onclick: () => show.step(-1) }, icon('left', 38, 2.6)), h('button', { class: 'glass next', 'aria-label': 'Next photo', onclick: () => show.step(1) }, icon('right', 38, 2.6)),
-        h('div', { class: 'glass-row' }, h('button', { class: 'glass wide', onclick: () => { S.paused = false; draw(); } }, icon('play', 28, 2.4), 'Play'), h('button', { class: 'glass wide', onclick: go('full') }, icon('full', 28, 2.4), 'Full screen'))]),
-    h('section', { class: 'panel', 'aria-label': 'Today and this week' },
+        h('div', { class: 'glass-row' }, h('button', { class: 'glass wide', onclick: () => { S.paused = false; draw(); } }, icon('play', 28, 2.4), 'Play'), h('button', { class: 'glass wide', onclick: go('full') }, icon('full', 28, 2.4), 'Full screen'))],
+      h('button', { class: 'glass fold', 'aria-label': small.on ? 'Show calendar' : 'Hide calendar', onclick: () => { small.on = !small.on; draw(); } }, icon(small.on ? 'left' : 'right', 34, 2.6))),
+    small.on ? !S.paused && pill(t) : h('section', { class: 'panel', 'aria-label': 'Today and this week' },
       h('div', { class: 'now' }, h('div', { class: 'clock' }, h('span', null, a), h('small', null, b)), w?.now && h('div', { class: 'wx' }, sky(w.now), h('span', null, temp(w.now.temp)))),
       h('div', { class: 'date' }, h('h1', null, longDay(t.date)), late ? h('span', null, 'Offline') : today && h('span', null, `${temp(today.hi)} / ${temp(today.lo)}`)),
       h('div', { class: 'days' }, days),
       h('div', { class: 'tiles' }, tile('meal', 'Dinner', dinner || 'Not set', go('meals')), tile('star', 'Chores', `${chores.filter((c) => c.done).length} of ${chores.length}`, go('chores')), tile('list', buy?.name || 'List', String((buy?.items || []).filter((i) => !i.done).length), go('lists')))),
-  ];
+  ].filter(Boolean);
 }
-function fullView(t) {
+function pill(t) {
   const w = D.s.weather?.now; let next = null;
   for (const [day, list] of Object.entries(D.live.week.value || {})) {
     const e = list.find((x) => x.from && (day > t.date || x.from > t.time));
     if (e) { next = `Next: ${e.title}, ${day === t.date ? '' : say(day, { weekday: 'short' }) + ' '}${when(e.from)}`; break; }
   }
-  return [h('button', { class: 'cover', 'aria-label': 'Back to home', onclick: go('home') }), h('div', { class: 'pill' }, h('span', { class: 'time' }, clockText(t)), h('div', null, longDay(t.date) + (w ? `, ${temp(w.temp)}` : ''), next && h('div', { class: 'cut' }, next)))];
+  return h('div', { class: 'pill' }, h('span', { class: 'time' }, clockText(t)), h('div', null, longDay(t.date) + (w ? `, ${temp(w.temp)}` : ''), next && h('div', { class: 'cut' }, next)));
 }
+const fullView = (t) => [h('button', { class: 'cover', 'aria-label': 'Back to home', onclick: go('home') }), pill(t)];
 
 // --- calendar
 function calHead(t, title, move) {
-  const any = D.s.calendars.some((c) => c.edit);
-  return [head(t, title, '', h('div', { class: 'arrows' }, round('Earlier', 'left', () => move(-1)), round('Later', 'right', () => move(1))),
+  const any = D.s.calendars.some((c) => c.edit), week = S.screen === 'week', here = week ? S.from === t.date : S.month === t.date.slice(0, 8) + '01';
+  return [head(t, title, '', h('div', { class: 'arrows' }, chip('Today', here, () => { if (week) S.from = t.date; else S.month = null; draw(); }), round('Earlier', 'left', () => move(-1)), round('Later', 'right', () => move(1))),
     h('div', { class: 'seg' }, chip('Week', S.screen === 'week', go('week')), chip('Month', S.screen === 'month', () => { S.month = null; go('month')(); })), any && primary('Add event', () => guard(() => eventSheet(null, S.screen === 'week' ? S.from || t.date : t.date)))),
   h('div', { class: 'filters' }, D.s.calendars.map((c) => chip(c.name, !S.off.has(c.name), () => { S.off.has(c.name) ? S.off.delete(c.name) : S.off.add(c.name); localStorage.setItem('hidden', JSON.stringify([...S.off])); draw(); }, c.color)))];
 }

@@ -112,6 +112,9 @@ def test_camera_picture(client, pretend):
     r = c.get("/api/home/picture/camera.yard")
     assert r.data == b"picture" and r.mimetype == "image/jpeg"
     assert c.get("/api/home/picture/light.lamp").status_code == 404 and c.get("/api/home/picture/camera.other").status_code == 404
+    pretend.kind = "image/png"  # a tiny PNG is the stand-in drawing for cameras that only do live video
+    assert c.get("/api/home/picture/camera.yard").status_code == 404
+    pretend.kind = "image/jpeg"
     pretend.kind = "text/html"
     assert c.get("/api/home/picture/camera.yard").status_code == 404
 
