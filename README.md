@@ -2,7 +2,7 @@
 
 A photo frame and family calendar for a wall screen, run from one small container at home. It shows your photos with a clock, weather and the next 7 days, plus lists, chores with stars, and a meal plan. Phones on the same Wi-Fi get their own page.
 
-> **Home network only. There is no login.** Anyone on your Wi-Fi can see the photos and calendar and change lists, chores and meals. If you connect home devices, they can also watch the cameras and use the lights, thermostat and locks you add. A 4-digit PIN protects calendar changes, and doors if you turn that on. Never open its port to the internet. To use it away from home, use a VPN such as Tailscale or WireGuard.
+> **Home network only. There is no login.** Anyone on your Wi-Fi can see the photos and calendar and change lists, chores and meals. If you connect home devices, they can also watch the cameras and use the lights, speakers, thermostat and locks you add. A 4-digit PIN protects calendar changes, and doors if you turn that on. Never open its port to the internet. To use it away from home, use a VPN such as Tailscale or WireGuard.
 
 ## Try it with sample data
 
@@ -15,6 +15,8 @@ docker compose up -d --build
 ```
 
 Open `http://localhost:8080`, or `http://<computer's IP address>:8080` from another device. A phone gets the phone page by itself. Add `?wall` or `?phone` to the address to choose. The sample PIN is **1234**, and sample changes reset when it restarts on a new day.
+
+On the wall, the arrow at the top right of the photo hides the calendar so the photo fills the space. Tap it again to bring the calendar back. Each screen remembers its own choice.
 
 ## Use your own
 
@@ -49,16 +51,15 @@ You do this once, with one Google account. It covers every account in the family
 1. Open <https://console.cloud.google.com>, create a project, and turn on the **Google Calendar API**.
 2. Open **Google Auth Platform**. Choose **External** as the audience, then **Publish app** so it says **In production**. In "Testing", Google signs you out every 7 days.
 3. Under **Clients**, create a client of type **Desktop app**. Put its ID and secret in `.env`, and set `FRAME_PIN`.
-4. Add a calendar for each account to `config.yaml`, then run `docker compose up -d`:
-   ```yaml
-   calendars:
-     - {name: Mom, color: "#F2C14E", type: google, account: mom}
-     - {name: Dad, color: "#74B9F5", type: google, account: dad}
-   ```
-5. On a computer, open `http://<frame address>:8080/setup` and sign in to each account. Google warns that the app is not verified. It is your own app, so choose **Advanced**, then continue. At the end the browser may say the page can't be reached. Copy that page's address into the box on the setup page.
-6. The setup page then lists every calendar in that account. To show more than the main one, add another line with its `calendar_id`.
+4. Set `demo: false` in `config.yaml`, then run `docker compose up -d`.
+5. On a computer, open `http://<frame address>:8080/setup`. For each account, type a nickname such as Mom and sign in. Google warns that the app is not verified. It is your own app, so choose **Advanced**, then continue. At the end the browser may say the page can't be reached. Copy that page's address into the box on the setup page.
+6. The account's main calendar appears on the frame under its nickname. The setup page also lists its other calendars, each with a line to copy into `config.yaml`. Run `docker compose restart` after adding any.
 
 The frame can add and change events but has no way to delete them. Changing a repeating event changes that day only. Add `edit: false` to a calendar to make it view-only.
+
+### People and lists
+
+Anyone at home can add a person with their own chore list on the **Chores** screen, and a list on the **Lists** screen, from the wall or a phone. Those can be removed there too. The ones in `config.yaml` can only be changed there.
 
 ### iCloud, Outlook and other links (view-only)
 
@@ -73,7 +74,7 @@ Put the link in `.env` and its **name** in `config.yaml`:
 
 Anyone with one of these links can read that calendar, so treat it like a password. The providers can take a few hours to pass on changes.
 
-### Home devices (Nest, lights, locks and more)
+### Home devices (Nest, lights, speakers, locks and more)
 
 These come through [Home Assistant](https://www.home-assistant.io), a free app that runs beside the frame and works with most brands. Google does not let a page like this control Google Home directly. Nest works, and other brands connect to Home Assistant themselves.
 
@@ -90,7 +91,9 @@ These come through [Home Assistant](https://www.home-assistant.io), a free app t
 4. In `config.yaml`, set `url: http://host.docker.internal:8123` under `home_assistant`, then run `docker compose up -d`.
 5. Open `/setup` on the frame. It lists each device with a line to copy into `config.yaml`. Add the ones you want, then run `docker compose restart`.
 
-A **Devices** button then appears. Unlocking a door or opening a garage always asks "are you sure". Set `doors_need_pin: true` to ask for the PIN too. Live camera views stop after 5 minutes.
+A **Devices** button then appears. Lights that can dim get a brightness slider, and color lights a few colors. Fans get a speed, blinds a position, and robot vacuums start and go home. Sensors show their reading. Add `room: Kitchen` to a device to group the screen by room. Speakers and TVs get volume, mute, play, pause and skip, as far as each one allows. Choose what to play from your phone or by voice, as before. Unlocking a door or opening a garage always asks "are you sure". Set `doors_need_pin: true` to ask for the PIN too. Live camera views stop after 5 minutes.
+
+**Doorbell and movement alerts:** the setup page also lists what can alert you. Copy a line under `alerts` in `home_assistant`, and the wall shows it within a few seconds, with the camera if you name one. This works on the wall screen only; phones get theirs from the Google Home or Home Assistant app. A chime needs a speaker on the wall screen. In Home Assistant, check that your doorbell reports a press before relying on this, as some models do not.
 
 If the frame cannot reach Home Assistant, a firewall on the computer may be blocking it. Allow port 8123 from Docker, or use the computer's own IP address in `url`.
 
@@ -130,7 +133,7 @@ An outline for the next phase, not yet tested on a Pi. The Pi only shows the pag
 2. Connect the monitor by HDMI, and by USB for touch.
 3. Start Chromium at login by adding this to `~/.config/labwc/autostart`:
    ```
-   chromium --kiosk --noerrdialogs --disable-infobars --password-store=basic "http://<frame address>:8080/?wall" &
+   chromium --kiosk --noerrdialogs --disable-infobars --password-store=basic --autoplay-policy=no-user-gesture-required "http://<frame address>:8080/?wall" &
    ```
 4. Set `hide_mouse: true` in `config.yaml`.
 5. Night mode shows a dim clock. To turn the panel fully off instead, run `wlopm --off '*'` and `wlopm --on '*'` on a schedule.

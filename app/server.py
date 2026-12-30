@@ -124,9 +124,33 @@ def create_app(cfg, background=True):
     boot = secrets.token_hex(4)
     version = hashlib.sha256(b"".join(p.read_bytes() for p in sorted(STATIC.glob("*.*")))).hexdigest()[:10]
     allowed = {str(h).lower() for h in cfg["allowed_hosts"]}
-    people = [{"name": p["name"], "color": p["color"], "goal": p.get("stars") or 0, "reward": p.get("reward") or ""} for p in cfg["people"]]
-    names = {p["name"] for p in people}
-    lists = [str(n) for n in cfg["lists"]]
+    set_people = [{"name": p["name"], "color": p["color"], "goal": p.get("stars") or 0, "reward": p.get("reward") or "", "added": False} for p in cfg["people"]]
+    set_lists = [str(n) for n in cfg["lists"]]
+
+    # People, lists and Google accounts come from config.yaml, plus any added on the frame itself.
+    def extra(key):
+        return store.settings().get(key, [])
+
+    def people():
+        have = {p["name"].lower() for p in set_people}
+        return set_people + [{**p, "added": True} for p in extra("people") if p["name"].lower() not in have]
+
+    def lists():
+        have = {n.lower() for n in set_lists}
+        return set_lists + [n for n in extra("lists") if n.lower() not in have]
+
+    def free_color(used):
+        return next((c for c in config.PALETTE if c not in used), config.PALETTE[len(used) % len(config.PALETTE)])
+
+    def new_name(data, taken, what):
+        name = text(data, "name", 30)
+        if name.lower() in {t.lower() for t in taken}:
+            raise EditError(f"There is already a {what} called {name}.")
+        return name
+
+    for a in [] if cfg["demo"] else extra("google"):
+        calendars.add_google(a["account"], a["name"], a["color"])
+        accounts.names = sorted({*accounts.names, a["account"]})
 
     app = Flask(__name__, static_folder=None)
     app.config["MAX_CONTENT_LENGTH"] = 64 * 1024
@@ -204,7 +228,7 @@ def create_app(cfg, background=True):
             boot=boot, version=version, now=round(time.time() * 1000), today=now.date().isoformat(), tz=cfg["timezone"], clock=cfg["clock"], demo=cfg["demo"],
             revs=store.revs, theme=saved.get("theme", cfg["display"]["theme"]), seconds=saved.get("seconds", cfg["photos"]["seconds"]),
             night=cfg["night"], idle=cfg["display"]["idle_minutes"], crossfade=cfg["display"]["crossfade"], hide_mouse=cfg["display"]["hide_mouse"],
-            weather=weather.view(), sync=[*sync, *photos.status(), weather.status(), *([house.status()] if house.on else [])], devices=house.on, people=people, lists=lists,
+            weather=weather.view(), sync=[*sync, *photos.status(), weather.status(), *([house.status()] if house.on else [])], devices=house.on, alerts=bool(house.on and house.alerts), people=people(), lists=lists(),
             calendars=[{"key": c.key, "name": c.name, "color": c.spec["color"], "edit": bool(c.can_edit)} for c in calendars.all],
             pin_set=bool(cfg["pin"]), unlocked=pin.left(request.cookies.get("frame_pin")))
 
@@ -216,8 +240,8 @@ def create_app(cfg, background=True):
         return jsonify(calendars.days(day(request.args.get("start")), count))
 
     app.add_url_rule("/api/photos", "slides", lambda: jsonify(photos.slides(local_now().date())))
-    app.add_url_rule("/api/lists", "lists", lambda: jsonify(store.lists(lists)))
-    app.add_url_rule("/api/chores", "chores", lambda: jsonify(store.chores(local_now().date(), people)))
+    app.add_url_rule("/api/lists", "lists", lambda: jsonify([{**l, "added": l["name"] not in set_lists} for l in store.lists(lists())]))
+    app.add_url_rule("/api/chores", "chores", lambda: jsonify(store.chores(local_now().date(), people())))
     app.add_url_rule("/api/meals", "meals", lambda: jsonify(store.meals(day(request.args.get("start")))))
 
     # --- open to anyone at home
@@ -233,10 +257,56 @@ def create_app(cfg, background=True):
     @app.post("/api/lists/add")
     def add_items():
         name, items = request.json.get("list"), request.json.get("items")
-        if name not in lists or not isinstance(items, list) or not 0 < len(items) <= 100:
+        if name not in lists() or not isinstance(items, list) or not 0 < len(items) <= 100:
             abort(400)
         for item in items:
             store.add_item(name, text({"x": item}, "x"))
+        return jsonify(ok=True)
+
+    @app.post("/api/lists/new")
+    def new_list():
+        with store.lock:
+            name = new_name(request.json, lists(), "list")
+            if len(lists()) >= 20:
+                raise EditError("There is no room for more lists.")
+            store.set("lists", [*extra("lists"), name])
+            store.bump("lists")
+        return jsonify(ok=True)
+
+    @app.post("/api/lists/remove")
+    def remove_list():  # only lists added here; the others belong to config.yaml
+        name = request.json.get("name")
+        with store.lock:
+            if name in set_lists or name not in extra("lists"):
+                raise LookupError
+            store.set("lists", [n for n in extra("lists") if n != name])
+            store.x("DELETE FROM history WHERE list=?", name)
+            store.x("DELETE FROM items WHERE list=?", name, rev="lists")
+        return jsonify(ok=True)
+
+    @app.post("/api/people/new")
+    def new_person():
+        d = request.json
+        goal = d.get("stars", 0)
+        if not isinstance(goal, int) or isinstance(goal, bool) or not 0 <= goal <= 1000:
+            abort(400)
+        with store.lock:
+            now = people()
+            name = new_name(d, [p["name"] for p in now], "person")
+            if len(now) >= 20:
+                raise EditError("There is no room for more people.")
+            store.set("people", [*extra("people"), {"name": name, "color": free_color([p["color"] for p in now]), "goal": goal, "reward": text(d, "reward", 60, need=False)}])
+            store.bump("chores")
+        return jsonify(ok=True)
+
+    @app.post("/api/people/remove")
+    def remove_person():
+        name = request.json.get("name")
+        with store.lock:
+            if not any(p["name"] == name and p["added"] for p in people()):
+                raise LookupError
+            store.set("people", [p for p in extra("people") if p["name"] != name])
+            store.x("UPDATE chores SET removed=1 WHERE who=?", name, rev="chores")
         return jsonify(ok=True)
 
     @app.post("/api/lists/item/<int:n>")
@@ -253,7 +323,7 @@ def create_app(cfg, background=True):
     @app.post("/api/chores/add")
     def add_chore():
         d = request.json
-        if d.get("who") not in names or d.get("part") not in ("Morning", "Afternoon", "Evening") or d.get("repeat") not in ("once", "daily", "weekdays", "weekly"):
+        if d.get("who") not in {p["name"] for p in people()} or d.get("part") not in ("Morning", "Afternoon", "Evening") or d.get("repeat") not in ("once", "daily", "weekdays", "weekly"):
             abort(400)
         store.x("INSERT INTO chores(who,part,name,repeat,start) VALUES(?,?,?,?,?)", d["who"], d["part"], text(d, "name"), d["repeat"], (day(d["start"]) if d.get("start") else local_now().date()).isoformat(), rev="chores")
         return jsonify(ok=True)
@@ -270,11 +340,11 @@ def create_app(cfg, background=True):
 
     @app.post("/api/stars/use")
     def use_stars():
-        person = next((p for p in people if p["name"] == request.json.get("who") and p["goal"]), None)
+        person = next((p for p in people() if p["name"] == request.json.get("who") and p["goal"]), None)
         if not person:
             abort(400)
         with store.lock:
-            if store.chores(local_now().date(), people)["stars"][person["name"]] < person["goal"]:
+            if store.chores(local_now().date(), people())["stars"][person["name"]] < person["goal"]:
                 return jsonify(error="Not enough stars yet."), 409
             store.x("INSERT INTO redeemed(who,stars,day) VALUES(?,?,?)", person["name"], person["goal"], local_now().date().isoformat(), rev="chores")
         return jsonify(ok=True)
@@ -300,6 +370,8 @@ def create_app(cfg, background=True):
     def home_devices():
         house.refresh(age=3)
         return jsonify(house.view())
+
+    app.add_url_rule("/api/home/alert", "home_alert", lambda: jsonify(house.latest()))
 
     @app.post("/api/home/act")
     def home_act():
@@ -370,27 +442,55 @@ def create_app(cfg, background=True):
         unlocked()
         out = []
         for name in accounts.names:
-            row = {"name": name, "signed_in": accounts.signed_in(name), "calendars": [], "error": None}
+            nick = next((a["name"] for a in extra("google") if a["account"] == name), None)
+            row = {"name": nick or name, "account": name, "added": bool(nick), "signed_in": accounts.signed_in(name), "calendars": [], "error": None}
             if row["signed_in"]:
                 try:
                     row["calendars"] = accounts.calendars(name)
                 except FetchError as e:
                     row["error"] = str(e)
             out.append(row)
-        found, trouble = [], None
+        found, ringers, trouble = [], [], None
         if cfg["home_assistant"]["url"]:
             try:
-                found = house.everything()
+                found, ringers = house.everything()
             except (FetchError, ValueError, KeyError) as e:
                 trouble = str(e) if isinstance(e, FetchError) else "Home Assistant's answer could not be read"
-        return jsonify(ready=accounts.ready, accounts=out, home={"on": bool(cfg["home_assistant"]["url"]), "devices": found, "error": trouble})
+        return jsonify(ready=accounts.ready, demo=cfg["demo"], accounts=out, home={"on": bool(cfg["home_assistant"]["url"]), "devices": found, "alerts": ringers, "error": trouble})
 
     @app.post("/api/setup/begin")
     def begin():
         unlocked()
-        return jsonify(url=accounts.begin(request.json.get("account")))
+        if "name" not in request.json:
+            return jsonify(url=accounts.begin(request.json.get("account")))
+        if cfg["demo"]:
+            raise EditError("Set demo: false in config.yaml first. Sample data is replaced every day.")
+        return jsonify(url=accounts.begin(accounts.propose(new_name(request.json, [c.name for c in calendars.all], "calendar"))))
+
+    @app.post("/api/setup/remove")
+    def remove_account():
+        unlocked()
+        name = request.json.get("account")
+        with store.lock:
+            if not any(a["account"] == name for a in extra("google")):
+                raise LookupError
+            store.set("google", [a for a in extra("google") if a["account"] != name])
+            calendars.drop(f"g-{name}")
+            if not any(c.spec.get("account") == name for c in calendars.all):  # config.yaml may use it too
+                accounts.forget(name)
+        return jsonify(ok=True)
 
     def signed_in(name):
+        nick = accounts.adding.pop(name, None)
+        if nick and name not in accounts.names:
+            with store.lock:
+                color = free_color([c.spec["color"] for c in calendars.all])
+                store.set("google", [*extra("google"), {"account": name, "name": nick, "color": color}])
+                accounts.names = sorted([*accounts.names, name])
+                c = calendars.add_google(name, nick, color)
+            if background:
+                keep_fresh(c)
+                return
         for c in calendars.all:
             if c.spec.get("account") == name:
                 threading.Thread(target=c.refresh, daemon=True).start()
@@ -409,16 +509,31 @@ def create_app(cfg, background=True):
             log.warning("Google sign-in did not finish: %s", e)
         return redirect("/setup")
 
+    def keep_fresh(c):
+        def job():
+            if c not in calendars.all:
+                raise Finished
+            return c.refresh()
+        every(cfg["calendar_refresh_minutes"] * 60, job)
+
     if background:
-        every(cfg["calendar_refresh_minutes"] * 60, *[c.refresh for c in calendars.all if c.spec["type"] != "local"])
+        for c in calendars.all:
+            if c.spec["type"] != "local":
+                keep_fresh(c)
         every(900, weather.refresh)
         every(300, photos.scan_folders)
         if house.on:
             every(300, house.refresh)
+            if house.alerts:
+                every(5, house.listen)
         if photos.albums:
             every(3600, photos.scan_albums)
         every(3600, lambda: store.backup(local_now().date()) or True)
     return app
+
+
+class Finished(Exception):
+    """Raised by a background job that is no longer needed."""
 
 
 def every(seconds, *jobs):
@@ -428,6 +543,8 @@ def every(seconds, *jobs):
         while True:
             try:
                 ok = job()
+            except Finished:
+                return
             except Exception:
                 log.exception("A background job failed; it will be tried again.")
                 ok = False

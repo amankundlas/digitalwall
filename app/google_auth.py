@@ -3,6 +3,7 @@ import base64
 import hashlib
 import json
 import logging
+import re
 import secrets
 import threading
 import time
@@ -23,6 +24,7 @@ class Accounts:
         self.cfg, self.folder = cfg, cfg["data"] / "google"
         self.names = sorted({c["account"] for c in cfg["calendars"] if c["type"] == "google"})
         self.lock, self.access, self.pending = threading.RLock(), {}, {}
+        self.adding = {}  # accounts being added on the setup page: {account: nickname}, until sign-in finishes
 
     @property
     def ready(self):
@@ -35,8 +37,24 @@ class Accounts:
     def signed_in(self, name):
         return bool((load_json(self.folder / f"{name}.json") or {}).get("refresh_token"))
 
+    def propose(self, nickname):
+        """A short account name for a nickname typed on the setup page. Nothing is kept until sign-in works."""
+        base = re.sub(r"[^a-z0-9]+", "-", nickname.lower()).strip("-")[:30] or "account"
+        with self.lock:
+            name, n = base, 2
+            while name in self.names or self.adding.get(name, nickname) != nickname:
+                name, n = f"{base}-{n}", n + 1
+            self.adding[name] = nickname
+        return name
+
+    def forget(self, name):
+        with self.lock:
+            self.names = [n for n in self.names if n != name]
+            self.access.pop(name, None)
+            (self.folder / f"{name}.json").unlink(missing_ok=True)
+
     def begin(self, name):
-        if name not in self.names:
+        if name not in self.names and name not in self.adding:
             raise FetchError("that account is not in config.yaml")
         if not self.ready:
             raise FetchError("GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are missing from .env")

@@ -1,4 +1,4 @@
-"""Lights, locks, thermostats and cameras, by way of Home Assistant. Its key stays here; the browser never sees it.
+"""Lights, speakers, locks, thermostats and cameras, by way of Home Assistant. Its key stays here; the browser never sees it.
 
 Only devices named in config.yaml can be seen or used, whatever else the key could reach.
 """
@@ -16,12 +16,65 @@ import websocket
 from .net import FetchError, fetch, load_json, save
 
 log = logging.getLogger("frame.home")
-KINDS = {"climate": "climate", "camera": "camera", "light": "switch", "switch": "switch", "fan": "switch", "input_boolean": "switch", "lock": "lock", "cover": "cover", "scene": "scene", "script": "scene"}
+KINDS = {"climate": "climate", "camera": "camera", "light": "switch", "switch": "switch", "fan": "switch", "input_boolean": "switch", "lock": "lock", "cover": "cover", "scene": "scene", "script": "scene", "media_player": "speaker", "vacuum": "vacuum", "sensor": "sensor", "binary_sensor": "sensor"}
 # (kind, action) -> service. Anything not here cannot be asked for.
 SERVICES = {("switch", "on"): "turn_on", ("switch", "off"): "turn_off", ("lock", "on"): "unlock", ("lock", "off"): "lock", ("cover", "on"): "open_cover", ("cover", "off"): "close_cover", ("scene", "on"): "turn_on",
-            ("climate", "set"): "set_temperature", ("climate", "mode"): "set_hvac_mode", ("climate", "preset"): "set_preset_mode"}
+            ("climate", "set"): "set_temperature", ("climate", "mode"): "set_hvac_mode", ("climate", "preset"): "set_preset_mode", ("light", "level"): "turn_on", ("light", "color"): "turn_on",
+            ("fan", "level"): "set_percentage", ("cover", "level"): "set_cover_position", ("vacuum", "on"): "start", ("vacuum", "off"): "return_to_base",
+            ("speaker", "on"): "turn_on", ("speaker", "off"): "turn_off", ("speaker", "play"): "media_play", ("speaker", "pause"): "media_pause", ("speaker", "next"): "media_next_track", ("speaker", "previous"): "media_previous_track",
+            ("speaker", "volume"): "volume_set", ("speaker", "mute"): "volume_mute", ("speaker", "louder"): "volume_up", ("speaker", "quieter"): "volume_down"}
+# What a speaker or TV says it can do, as Home Assistant's supported_features numbers.
+SPEAKER_CAN = {"pause": 1, "volume": 4, "mute": 8, "previous": 16, "next": 32, "on": 128, "off": 256, "louder": 1024, "quieter": 1024, "play": 16384}
 NEEDS_PIN = {("lock", "on"), ("cover", "on")}
 LIVE_SECONDS = 300
+SHADES = ("awning", "blind", "curtain", "shade", "shutter")  # covers that are not a way into the house
+WHITES = {"Warm": 2700, "Neutral": 4000, "Cool": 5500}
+COLORS = {"Red": (255, 40, 30), "Orange": (255, 140, 20), "Green": (40, 220, 90), "Blue": (50, 110, 255), "Purple": (160, 70, 255), "Pink": (255, 90, 170)}
+READINGS = ("temperature", "humidity", "carbon_dioxide", "pm25", "aqi", "power")
+# What a yes-or-no sensor means: (when on, when off).
+WORDS = {**dict.fromkeys(("door", "garage_door", "opening", "window"), ("Open", "Closed")), **dict.fromkeys(("motion", "occupancy", "presence"), ("Someone there", "Quiet")), **dict.fromkeys(("smoke", "gas", "carbon_monoxide", "moisture"), ("Detected", "Clear"))}
+WARNS = ("smoke", "gas", "carbon_monoxide", "moisture")
+ALERT_SECONDS = 30  # a screen that wakes up later than this does not show an old alert
+
+
+def speaker_can(s):
+    has = s.get("supported_features") or 0
+    return [name for name, bit in SPEAKER_CAN.items() if has & bit]
+
+
+def is_shade(eid, s):
+    return eid.startswith("cover.") and s.get("device_class") in SHADES
+
+
+def light_colors(s):
+    modes = set(s.get("supported_color_modes", []))
+    full = modes & {"hs", "xy", "rgb", "rgbw", "rgbww"}
+    return [*(WHITES if full or "color_temp" in modes else ()), *(COLORS if full else ())]
+
+
+def slide(eid, s):
+    """(label, level now) for a device that has a slider, or None."""
+    on, has = s.get("state") == "on", s.get("supported_features") or 0
+    if eid.startswith("light.") and any(m not in ("onoff", "unknown") for m in s.get("supported_color_modes", [])):
+        return "Brightness", max(1, round((s.get("brightness") or 0) / 2.55)) if on else 0
+    if eid.startswith("fan.") and has & 1:
+        return "Speed", s.get("percentage") or 0 if on else 0
+    if is_shade(eid, s) and has & 4 and s.get("current_position") is not None:
+        return "Position", s["current_position"]
+    return None
+
+
+def percent(value, lowest):
+    if not isinstance(value, int) or isinstance(value, bool) or not lowest <= value <= 100:
+        raise HomeError("That level is out of range.")
+    return value
+
+
+def reading(state):
+    try:
+        return f"{round(float(state), 1):g}"
+    except ValueError:
+        return state.replace("_", " ").capitalize()
 
 
 class HomeError(Exception):
@@ -39,6 +92,8 @@ class Home:
         self.states, self.fetched = saved.get("states", {}), saved.get("fetched")
         self.error, self.tried, self.lock = None, 0, threading.Lock()
         self.live, self.live_lock = {}, threading.Lock()
+        self.alerts, self.alert = {a["id"]: a for a in spec["alerts"]}, None
+        self.seen = {}
 
     @property
     def on(self):
@@ -75,7 +130,9 @@ class Home:
 
     @staticmethod
     def _slim(r):
-        keep = ("friendly_name", "current_temperature", "temperature", "target_temp_low", "target_temp_high", "target_temp_step", "min_temp", "max_temp", "hvac_modes", "hvac_action", "preset_mode", "preset_modes", "current_humidity", "device_class")
+        keep = ("friendly_name", "current_temperature", "temperature", "target_temp_low", "target_temp_high", "target_temp_step", "min_temp", "max_temp", "hvac_modes", "hvac_action", "preset_mode", "preset_modes", "current_humidity", "device_class",
+                "brightness", "supported_color_modes", "volume_level", "is_volume_muted", "media_title", "media_artist", "supported_features",
+                "percentage", "current_position", "min_color_temp_kelvin", "max_color_temp_kelvin", "unit_of_measurement")
         return {"state": r["state"], **{k: r["attributes"][k] for k in keep if r["attributes"].get(k) is not None}}
 
     def view(self):
@@ -85,10 +142,20 @@ class Home:
             kind = KINDS[d["id"].split(".")[0]]
             state = s.get("state", "missing")
             row = {"id": d["id"], "kind": kind, "name": d.get("name") or s.get("friendly_name") or d["id"], "state": state, "ok": state not in ("unavailable", "unknown", "missing") or kind in ("scene", "camera") and state == "unknown",
-                   "pin": self.pin_doors and (kind, "on") in NEEDS_PIN}
+                   "pin": self.pin_doors and (kind, "on") in NEEDS_PIN and not is_shade(d["id"], s), "room": str(d.get("room") or "")}
             if kind == "climate":
                 row |= {"now": s.get("current_temperature"), "set": s.get("temperature"), "low": s.get("target_temp_low"), "high": s.get("target_temp_high"), "step": s.get("target_temp_step") or 1, "min": s.get("min_temp"), "max": s.get("max_temp"),
                         "modes": [m for m in s.get("hvac_modes", []) if m in ("off", "heat", "cool", "heat_cool", "auto")], "action": s.get("hvac_action"), "humidity": s.get("current_humidity"), "eco": s.get("preset_mode") == "eco", "has_eco": "eco" in s.get("preset_modes", [])}
+            if d["id"].startswith(("light.", "fan.", "cover.")):
+                label, level = slide(d["id"], s) or (None, 0)
+                row |= {"dims": bool(label), "slide": label, "level": level, "colors": light_colors(s) if d["id"].startswith("light.") else [], "shade": is_shade(d["id"], s), "fan": d["id"].startswith("fan.")}
+            if kind == "sensor":
+                about, yes_no = s.get("device_class"), d["id"].startswith("binary_")
+                words = WORDS.get(about, ("On", "Off"))
+                row |= {"value": words[state != "on"] if yes_no else reading(state), "unit": s.get("unit_of_measurement", ""), "warn": state == "on" and about in WARNS}
+            if kind == "speaker":
+                loud = s.get("volume_level")
+                row |= {"volume": None if loud is None else round(loud * 100), "muted": bool(s.get("is_volume_muted")), "title": s.get("media_title") or "", "artist": s.get("media_artist") or "", "can": speaker_can(s)}
             out.append(row)
         return {"devices": out, "fetched": self.fetched, "error": self.error}
 
@@ -97,12 +164,18 @@ class Home:
 
     def everything(self):
         """For the setup page: each device that could be listed in config.yaml."""
+        def useful(r):  # Home Assistant has hundreds of sensors, mostly about itself
+            domain, about = r["entity_id"].split(".")[0], r["attributes"].get("device_class")
+            return domain in KINDS and (KINDS[domain] != "sensor" or about in (READINGS if domain == "sensor" else WORDS))
         rows = json.loads(self._call("GET", "/api/states")[0])
-        return sorted(({"id": r["entity_id"], "name": r["attributes"].get("friendly_name") or r["entity_id"], "used": r["entity_id"] in self.by_id} for r in rows if r["entity_id"].split(".")[0] in KINDS), key=lambda r: r["id"])
+        plain = lambda r, used: {"id": r["entity_id"], "name": r["attributes"].get("friendly_name") or r["entity_id"], "used": r["entity_id"] in used}
+        rows.sort(key=lambda r: r["entity_id"])
+        can_alert = lambda r: r["entity_id"].startswith("event.") or r["entity_id"].startswith("binary_sensor.") and r["attributes"].get("device_class") in WORDS
+        return [plain(r, self.by_id) for r in rows if useful(r)], [plain(r, self.alerts) for r in rows if can_alert(r)]
 
     # --- changing
     def needs_pin(self, eid, action):
-        return self.pin_doors and (KINDS[self._known(eid).split(".")[0]], action) in NEEDS_PIN
+        return self.pin_doors and (KINDS[self._known(eid).split(".")[0]], action) in NEEDS_PIN and not is_shade(eid, self.states.get(eid, {}))
 
     def _known(self, eid):
         if eid not in self.by_id:
@@ -112,11 +185,30 @@ class Home:
     def act(self, eid, action, value=None):
         domain = self._known(eid).split(".")[0]
         kind, data = KINDS[domain], {"entity_id": eid}
-        service = SERVICES.get((kind, action))
+        service = SERVICES.get((kind, action)) or SERVICES.get((domain, action))
         if not service:
             raise HomeError("That device cannot do that here.")
         s = self.states.get(eid, {})
-        if action == "set":
+        if kind == "speaker" and action not in speaker_can(s):
+            raise HomeError("That device cannot do that here.")
+        if action == "level":
+            if not slide(eid, s):  # so a garage door can only be opened the careful way
+                raise HomeError("That device cannot do that here.")
+            data[{"light": "brightness_pct", "fan": "percentage", "cover": "position"}[domain]] = percent(value, 0 if domain == "cover" else 1)
+        elif action == "color":
+            if not isinstance(value, str) or value not in light_colors(s):
+                raise HomeError("That light does not have that color.")
+            if value in COLORS:
+                data["rgb_color"] = list(COLORS[value])
+            else:
+                data["color_temp_kelvin"] = min(max(WHITES[value], s.get("min_color_temp_kelvin", 1500)), s.get("max_color_temp_kelvin", 9000))
+        elif action == "volume":
+            data["volume_level"] = percent(value, 0) / 100
+        elif action == "mute":
+            if not isinstance(value, bool):
+                raise HomeError("That device cannot do that here.")
+            data["is_volume_muted"] = value
+        elif action == "set":
             lo, hi = s.get("min_temp", -50), s.get("max_temp", 150)
             number = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and lo <= v <= hi
             if isinstance(value, list) and len(value) == 2 and all(map(number, value)) and value[0] < value[1]:
@@ -139,6 +231,51 @@ class Home:
             raise HomeError(f"Nothing was changed: {e}.") from None
         self.refresh()
 
+    # --- alerts: a doorbell, or movement
+    def listen(self):
+        """Stays connected to Home Assistant so a doorbell shows at once. Returns when the connection ends."""
+        ws = self._socket()
+        try:
+            for r in json.loads(self._call("GET", "/api/states")[0]):  # so that nothing old counts as new
+                if r["entity_id"] in self.alerts:
+                    self.seen.setdefault(r["entity_id"], r["state"])
+            ws.send(json.dumps({"id": 1, "type": "subscribe_events", "event_type": "state_changed"}))
+            ws.settimeout(40)
+            n, quiet = 1, False
+            while True:
+                try:
+                    msg = json.loads(ws.recv())
+                    quiet = False
+                except websocket.WebSocketTimeoutException:
+                    if quiet:
+                        return
+                    n, quiet = n + 1, True
+                    ws.send(json.dumps({"id": n, "type": "ping"}))
+                    continue
+                if msg.get("type") == "result" and not msg.get("success"):
+                    log.warning("Home Assistant does not allow alerts with this key.")
+                    return
+                data = (msg.get("event") or {}).get("data") or {}
+                if data.get("entity_id") in self.alerts and data.get("new_state"):
+                    self.changed(data["entity_id"], data["new_state"]["state"])
+        except (websocket.WebSocketException, OSError, ValueError, KeyError, FetchError) as e:
+            log.warning("Alerts were interrupted: %s. Trying again.", type(e).__name__)
+        finally:
+            ws.close()
+
+    def changed(self, eid, state):
+        if state in ("unavailable", "unknown"):
+            return
+        old, self.seen[eid] = self.seen.get(eid), state
+        # An event's state is the time it last happened; a sensor's is on or off.
+        if state != old and (eid.startswith("event.") or state == "on"):
+            a = self.alerts[eid]
+            self.alert = {"n": secrets.token_hex(4), "name": a.get("name") or "Someone is at the door", "camera": a.get("camera"), "night": a.get("night", True), "sound": a.get("sound", False), "at": time.monotonic()}
+
+    def latest(self):
+        a = self.alert
+        return {k: v for k, v in a.items() if k != "at"} if a and time.monotonic() - a["at"] < ALERT_SECONDS else None
+
     # --- cameras
     def _camera(self, eid):
         if self._known(eid).split(".")[0] != "camera":
@@ -150,6 +287,8 @@ class Home:
         kind = r.headers.get("Content-Type", "").split(";")[0].strip().replace("image/jpg", "image/jpeg")
         if kind not in ("image/jpeg", "image/png", "image/webp") or not body:
             raise FetchError("the camera sent no picture")
+        if kind == "image/png" and len(body) < 4096:  # Home Assistant's stand-in drawing for cameras that only do live video
+            raise FetchError("this camera has no still picture")
         return body, kind
 
     def _socket(self):
@@ -256,15 +395,28 @@ def check(spec, error):
             raise error(f"config.yaml: {eid} is listed twice under home_assistant.")
         seen.add(eid)
         spec["devices"][i] = d
+    for i, a in enumerate(spec["alerts"]):
+        eid = str(a.get("id", "")) if isinstance(a, dict) else ""
+        if not re.fullmatch(r"(event|binary_sensor)\.[a-z0-9_]+", eid):
+            raise error(f"config.yaml: home_assistant alert {i + 1} needs an id such as event.front_door_chime. The setup page lists them.")
+        if a.get("camera") and (a["camera"] not in seen or not str(a["camera"]).startswith("camera.")):
+            raise error(f"config.yaml: the camera for {eid} should also be listed under home_assistant, devices.")
 
 
 class SampleHome(Home):
     """Pretend devices, so the screen can be tried before anything is connected."""
 
     def __init__(self, cfg, store):
-        ids = {"climate.sample": "Downstairs", "camera.sample": "Backyard", "light.kitchen": "Kitchen", "light.porch": "Porch light", "switch.tree": "Tree lights", "lock.front": "Front door", "cover.garage": "Garage", "scene.movie": "Movie night"}
-        super().__init__({**cfg, "ha_token": "sample", "home_assistant": {"url": "sample:", "doors_need_pin": cfg["home_assistant"]["doors_need_pin"], "devices": [{"id": i, "name": n} for i, n in ids.items()]}}, store)
-        self.rows = {i: {"entity_id": i, "state": s, "attributes": {}} for i, s in zip(ids, ("heat", "idle", "on", "off", "on", "locked", "closed", "unknown"))}
+        ids = {"climate.sample": "Downstairs", "camera.sample": "Backyard", "light.kitchen": "Kitchen", "light.porch": "Porch light", "switch.tree": "Tree lights", "lock.front": "Front door", "cover.garage": "Garage", "scene.movie": "Movie night", "media_player.kitchen": "Kitchen speaker",
+               "fan.bedroom": "Bedroom fan", "cover.blinds": "Blinds", "vacuum.robot": "Robot vacuum", "sensor.outside": "Outside", "binary_sensor.window": "Bedroom window"}
+        super().__init__({**cfg, "ha_token": "sample", "home_assistant": {"url": "sample:", "doors_need_pin": cfg["home_assistant"]["doors_need_pin"], "alerts": [], "devices": [{"id": i, "name": n} for i, n in ids.items()]}}, store)
+        self.rows = {i: {"entity_id": i, "state": s, "attributes": {}} for i, s in zip(ids, ("heat", "idle", "on", "off", "on", "locked", "closed", "unknown", "playing", "on", "open", "docked", "41.3", "off"))}
+        self.rows["light.kitchen"]["attributes"] = {"brightness": 153, "supported_color_modes": ["color_temp", "hs"]}
+        self.rows["fan.bedroom"]["attributes"] = {"percentage": 40, "supported_features": 1}
+        self.rows["cover.blinds"]["attributes"] = {"current_position": 70, "supported_features": 15, "device_class": "blind"}
+        self.rows["sensor.outside"]["attributes"] = {"unit_of_measurement": "°F", "device_class": "temperature"}
+        self.rows["binary_sensor.window"]["attributes"] = {"device_class": "window"}
+        self.rows["media_player.kitchen"]["attributes"] = {"volume_level": 0.35, "is_volume_muted": False, "media_title": "Morning Mix", "media_artist": "Sample radio", "supported_features": 1 | 4 | 8 | 16 | 32 | 16384}
         self.rows["climate.sample"]["attributes"] = {"current_temperature": 68, "temperature": 70, "min_temp": 50, "max_temp": 90, "hvac_modes": ["off", "heat", "cool", "heat_cool"], "hvac_action": "heating", "preset_mode": "none", "preset_modes": ["none", "eco"], "current_humidity": 41}
 
     def _call(self, method, path, json=None, **kw):
@@ -282,7 +434,25 @@ class SampleHome(Home):
             row["state"], a["preset_mode"] = json["hvac_mode"], "none"
             both = row["state"] == "heat_cool"
             a.update(temperature=None if both or row["state"] == "off" else 70, target_temp_low=66 if both else None, target_temp_high=74 if both else None)
+        elif service == "volume_set":
+            a["volume_level"] = json["volume_level"]
+        elif service == "volume_mute":
+            a["is_volume_muted"] = json["is_volume_muted"]
+        elif service in ("media_play", "media_pause"):
+            row["state"] = "playing" if service == "media_play" else "paused"
+        elif service.startswith("media_"):
+            pass
+        elif service == "set_percentage":
+            row["state"], a["percentage"] = "on", json["percentage"]
+        elif service == "set_cover_position":
+            row["state"], a["current_position"] = "open" if json["position"] else "closed", json["position"]
+        elif service in ("start", "return_to_base"):
+            row["state"] = "cleaning" if service == "start" else "docked"
         else:
+            if "current_position" in a:
+                a["current_position"] = 100 if service == "open_cover" else 0
+            if "brightness_pct" in json:
+                a["brightness"] = round(json["brightness_pct"] * 2.55)
             row["state"] = {"turn_on": "on", "turn_off": "off", "unlock": "unlocked", "lock": "locked", "open_cover": "open", "close_cover": "closed"}[service]
         if row["entity_id"].startswith("climate"):
             goal = a.get("temperature") or 70

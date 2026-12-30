@@ -146,3 +146,56 @@ def test_sign_in_link_works_once_and_holds_no_secret(google, make_cfg):
     accounts.finish(state, "mom-code")
     with pytest.raises(google_auth.FetchError):
         accounts.finish(state, "mom-code")
+
+
+def test_an_account_is_added_by_nickname_on_the_setup_page(google, make_cfg):
+    from app import server
+    env = {"GOOGLE_CLIENT_ID": "id", "GOOGLE_CLIENT_SECRET": "shh", "FRAME_PIN": "4821"}
+    web = server.create_app(make_cfg("demo: false", **env), background=False).test_client()
+    assert web.post("/api/setup/begin", json={"name": "Mom"}).status_code == 401
+    web.post("/api/pin", json={"pin": "4821"})
+    names = lambda w: [(c["key"], c["name"]) for c in w.get("/api/state").json["calendars"]]
+
+    def add(nick, code):
+        url = web.post("/api/setup/begin", json={"name": nick}).json["url"]
+        assert names(web) == before  # nothing is kept until Google says yes
+        state = parse_qs(urlparse(url).query)["state"][0]
+        return web.post("/api/setup/finish", json={"address": f"http://127.0.0.1:8080/auth/google/callback?state={state}&code={code}"})
+
+    before = []
+    assert add("Mom", "mom-code").status_code == 200
+    before = [("g-mom", "Mom")]
+    assert add("Dad’s work", "dad-code").status_code == 200
+    assert names(web) == [("g-mom", "Mom"), ("g-dad-s-work", "Dad’s work")]
+    assert web.post("/api/setup/begin", json={"name": "mom"}).status_code == 409
+    rows = web.get("/api/setup").json["accounts"]
+    assert {r["name"]: (r["account"], r["signed_in"], r["added"]) for r in rows} == {"Mom": ("mom", True, True), "Dad’s work": ("dad-s-work", True, True)}
+
+    app = server.create_app(make_cfg("demo: false", **env), background=False)  # still there after a restart
+    again = app.test_client()
+    assert names(again) == [("g-mom", "Mom"), ("g-dad-s-work", "Dad’s work")]
+    assert all(c.refresh() for c in app.frame["calendars"].all)
+    assert titles(app.frame["calendars"], google.today) == ["Dentist", "Piano", "Trip"]
+
+    assert again.post("/api/setup/remove", json={"account": "mom"}).status_code == 401
+    again.post("/api/pin", json={"pin": "4821"})
+    assert again.post("/api/setup/remove", json={"account": "mom"}).status_code == 200
+    assert names(again) == [("g-dad-s-work", "Dad’s work")] and not app.frame["accounts"].signed_in("mom")
+    assert all(m != "DELETE" for m, _ in google.calls)
+
+
+def test_a_removed_calendar_stops_refreshing(monkeypatch):
+    from app import server
+    calls, done = [], threading.Event()
+
+    def job():
+        calls.append(1)
+        if len(calls) == 2:
+            done.set()
+            raise server.Finished
+        return True
+    monkeypatch.setattr(server.time, "sleep", lambda s: None)
+    server.every(1, job)
+    assert done.wait(5)
+    done.wait(0.05)
+    assert len(calls) == 2

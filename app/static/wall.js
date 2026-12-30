@@ -4,6 +4,7 @@ import { Devices } from './devices.js';
 
 const saved = () => { try { return JSON.parse(localStorage.getItem('hidden') || '[]'); } catch { return []; } };
 const S = { screen: 'home', from: null, month: null, off: new Set(saved()), paused: false, dialog: null, nightNow: false, touched: Date.now(), removing: false };
+const small = { get on() { try { return localStorage.getItem('calendar') === 'hidden'; } catch { return !!this.now; } }, set on(v) { this.now = v; try { localStorage.setItem('calendar', v ? 'hidden' : 'shown'); } catch { /* lasts until the page reloads */ } } }; // each screen remembers its own choice
 const stage = h('div', { id: 'stage' }), photoBox = h('div', { id: 'photos' }), body = h('div', { id: 'body' }), rail = h('nav', { id: 'rail', 'aria-label': 'Screens' }), layer = h('div', { id: 'layer' }), night = h('button', { id: 'night', 'aria-label': 'Wake the screen', onclick: wake });
 stage.append(photoBox, body, rail, layer, night);
 document.body.append(stage);
@@ -59,7 +60,7 @@ function draw() {
   D.want('slides', 'photos', 'photos'); D.want('week', `events?start=${t.date}&days=7`, 'events');
   D.want('lists', 'lists', 'lists'); D.want('chores', 'chores', 'chores'); D.want('meals', `meals?start=${t.date}`, 'meals');
   night.hidden = !dark;
-  photoBox.className = full ? 'full' : home ? '' : 'away';
+  photoBox.className = full ? 'full' : !home ? 'away' : small.on ? 'wide' : '';
   rail.hidden = full;
   show.fade = D.s.crossfade; show.seconds = D.s.seconds;
   show.run(!dark && (home || full) && !S.paused);
@@ -72,10 +73,10 @@ function draw() {
     return;
   }
   const keep = {};
-  if (lastBody === S.screen) body.querySelectorAll('[data-keep]').forEach((e) => { keep[e.dataset.keep] = e.scrollTop; });
+  if (lastBody === S.screen) body.querySelectorAll('[data-keep]').forEach((e) => { keep[e.dataset.keep] = [e.scrollTop, e.scrollLeft]; });
   body.className = 'scr-' + S.screen;
   body.replaceChildren(...[{ home: homeView, full: fullView, week: weekView, month: monthView, lists: listsView, chores: choresView, meals: mealsView, devices: (t2) => [head(t2, 'Devices', ''), h('div', { class: 'house', 'data-keep': 'house' }, house.view())] }[S.screen](t)].flat());
-  body.querySelectorAll('[data-keep]').forEach((e) => { e.scrollTop = keep[e.dataset.keep] || 0; });
+  body.querySelectorAll('[data-keep]').forEach((e) => { [e.scrollTop, e.scrollLeft] = keep[e.dataset.keep] || [0, 0]; });
   lastBody = S.screen;
   drawRail();
   if (S.dialog !== drawnDialog || S.dialog?.live) { layer.replaceChildren(...(S.dialog ? [S.dialog.view(t)] : [])); drawnDialog = S.dialog; }
@@ -125,29 +126,31 @@ function homeView(t) {
       h('div', { class: 'what' }, list.slice(0, max).map(line), list.length > max && h('div', { class: 'more' }, `+${list.length - max} more`), week && !list.length && h('div', { class: 'none' }, i || !week[day]?.length ? 'Nothing planned' : 'All done for today')));
   });
   return [
-    h('div', { class: 'photo-touch' }, h('button', { class: 'cover', 'aria-label': S.paused ? 'Play photos' : 'Pause photos', onclick: () => { S.paused = !S.paused; draw(); } }),
+    h('div', { class: 'photo-touch' + (small.on ? ' wide' : '') }, h('button', { class: 'cover', 'aria-label': S.paused ? 'Play photos' : 'Pause photos', onclick: () => { S.paused = !S.paused; draw(); } }),
       S.paused && [h('button', { class: 'glass prev', 'aria-label': 'Previous photo', onclick: () => show.step(-1) }, icon('left', 38, 2.6)), h('button', { class: 'glass next', 'aria-label': 'Next photo', onclick: () => show.step(1) }, icon('right', 38, 2.6)),
-        h('div', { class: 'glass-row' }, h('button', { class: 'glass wide', onclick: () => { S.paused = false; draw(); } }, icon('play', 28, 2.4), 'Play'), h('button', { class: 'glass wide', onclick: go('full') }, icon('full', 28, 2.4), 'Full screen'))]),
-    h('section', { class: 'panel', 'aria-label': 'Today and this week' },
+        h('div', { class: 'glass-row' }, h('button', { class: 'glass wide', onclick: () => { S.paused = false; draw(); } }, icon('play', 28, 2.4), 'Play'), h('button', { class: 'glass wide', onclick: go('full') }, icon('full', 28, 2.4), 'Full screen'))],
+      h('button', { class: 'glass fold', 'aria-label': small.on ? 'Show calendar' : 'Hide calendar', onclick: () => { small.on = !small.on; draw(); } }, icon(small.on ? 'left' : 'right', 34, 2.6))),
+    small.on ? !S.paused && pill(t) : h('section', { class: 'panel', 'aria-label': 'Today and this week' },
       h('div', { class: 'now' }, h('div', { class: 'clock' }, h('span', null, a), h('small', null, b)), w?.now && h('div', { class: 'wx' }, sky(w.now), h('span', null, temp(w.now.temp)))),
       h('div', { class: 'date' }, h('h1', null, longDay(t.date)), late ? h('span', null, 'Offline') : today && h('span', null, `${temp(today.hi)} / ${temp(today.lo)}`)),
       h('div', { class: 'days' }, days),
       h('div', { class: 'tiles' }, tile('meal', 'Dinner', dinner || 'Not set', go('meals')), tile('star', 'Chores', `${chores.filter((c) => c.done).length} of ${chores.length}`, go('chores')), tile('list', buy?.name || 'List', String((buy?.items || []).filter((i) => !i.done).length), go('lists')))),
-  ];
+  ].filter(Boolean);
 }
-function fullView(t) {
+function pill(t) {
   const w = D.s.weather?.now; let next = null;
   for (const [day, list] of Object.entries(D.live.week.value || {})) {
     const e = list.find((x) => x.from && (day > t.date || x.from > t.time));
     if (e) { next = `Next: ${e.title}, ${day === t.date ? '' : say(day, { weekday: 'short' }) + ' '}${when(e.from)}`; break; }
   }
-  return [h('button', { class: 'cover', 'aria-label': 'Back to home', onclick: go('home') }), h('div', { class: 'pill' }, h('span', { class: 'time' }, clockText(t)), h('div', null, longDay(t.date) + (w ? `, ${temp(w.temp)}` : ''), next && h('div', { class: 'cut' }, next)))];
+  return h('div', { class: 'pill' }, h('span', { class: 'time' }, clockText(t)), h('div', null, longDay(t.date) + (w ? `, ${temp(w.temp)}` : ''), next && h('div', { class: 'cut' }, next)));
 }
+const fullView = (t) => [h('button', { class: 'cover', 'aria-label': 'Back to home', onclick: go('home') }), pill(t)];
 
 // --- calendar
 function calHead(t, title, move) {
-  const any = D.s.calendars.some((c) => c.edit);
-  return [head(t, title, '', h('div', { class: 'arrows' }, round('Earlier', 'left', () => move(-1)), round('Later', 'right', () => move(1))),
+  const any = D.s.calendars.some((c) => c.edit), week = S.screen === 'week', here = week ? S.from === t.date : S.month === t.date.slice(0, 8) + '01';
+  return [head(t, title, '', h('div', { class: 'arrows' }, chip('Today', here, () => { if (week) S.from = t.date; else S.month = null; draw(); }), round('Earlier', 'left', () => move(-1)), round('Later', 'right', () => move(1))),
     h('div', { class: 'seg' }, chip('Week', S.screen === 'week', go('week')), chip('Month', S.screen === 'month', () => { S.month = null; go('month')(); })), any && primary('Add event', () => guard(() => eventSheet(null, S.screen === 'week' ? S.from || t.date : t.date)))),
   h('div', { class: 'filters' }, D.s.calendars.map((c) => chip(c.name, !S.off.has(c.name), () => { S.off.has(c.name) ? S.off.delete(c.name) : S.off.add(c.name); localStorage.setItem('hidden', JSON.stringify([...S.off])); draw(); }, c.color)))];
 }
@@ -185,26 +188,27 @@ function openEvent(e, day) {
 // --- lists
 function listsView(t) {
   const lists = D.live.lists.value || [], [main, ...side] = lists;
-  if (!main) return [head(t, 'Lists', '')];
+  if (!main) return [head(t, 'Lists', '', primary('Add list', listSheet))];
   const row = (i, color) => tick(i.name, !!i.done, () => { i.done = i.done ? 0 : 1; draw(); tryPost('lists/item/' + i.id, { done: !!i.done }); }, color, i.qty);
   const groups = [...new Set(main.items.map((i) => i.section))].map((n) => ({ n, items: main.items.filter((i) => i.section === n) }));
   const cols = [[], []], size = [0, 0], half = main.items.length / 2 + groups.length;
   for (const g of groups) { const c = size[0] && size[0] + g.items.length / 2 >= half * 0.8 ? 1 : 0; cols[size[1] ? 1 : c].push(g); size[size[1] ? 1 : c] += g.items.length + 1; }
   const colors = ['#74B9F5', '#F2C14E', '#7FD1AE', '#B79CF2'], left = main.items.filter((i) => !i.done).length;
-  return [head(t, 'Lists', 'Also on any phone at home', lists.some((l) => l.items.some((i) => i.done)) && quiet('Clear checked', () => tryPost('lists/clear', {})), primary('Add item', () => itemSheet(main.name))),
+  return [head(t, 'Lists', 'Also on any phone at home', lists.some((l) => l.items.some((i) => i.done)) && quiet('Clear checked', () => tryPost('lists/clear', {})), quiet('Add list', listSheet), primary('Add item', () => itemSheet(main.name))),
     h('div', { class: 'lists' }, h('section', { class: 'main', 'data-keep': 'main' }, h('div', { class: 'top' }, h('h2', null, main.name), h('span', null, `${left} to buy`)), main.items.length ? h('div', { class: 'two' }, cols.map((c) => h('div', null, c.map((g) => h('div', { class: 'group' }, h('h3', null, g.n), g.items.map((i) => row(i, '#E0735D'))))))) : h('p', { class: 'soft' }, 'Nothing here yet.')),
-      side.length > 0 && h('div', { class: 'side' }, side.map((l, n) => h('section', { 'data-keep': l.name }, h('div', { class: 'top' }, h('h2', null, l.name), round('Add to ' + l.name, 'plus', () => itemSheet(l.name), 'small')), l.items.map((i) => row(i, colors[n % 4])), !l.items.length && h('p', { class: 'soft' }, 'Nothing here yet.')))))];
+      side.length > 0 && h('div', { class: 'side', 'data-keep': '#side' }, side.map((l, n) => h('section', { 'data-keep': l.name }, h('div', { class: 'top' }, h('h2', { class: 'name' }, l.name), h('div', { class: 'arrows' }, l.added && round('Remove the list ' + l.name, 'x', () => confirm(`Remove the list “${l.name}”?`, 'Everything on it goes too.', 'Remove', () => tryPost('lists/remove', { name: l.name })), 'small'), round('Add to ' + l.name, 'plus', () => itemSheet(l.name), 'small'))), l.items.map((i) => row(i, colors[n % 4])), !l.items.length && h('p', { class: 'soft' }, 'Nothing here yet.')))))];
 }
 
 // --- chores
 function choresView(t) {
   const c = D.live.chores.value || { chores: [], stars: {} }, done = c.chores.filter((x) => x.done).length;
-  if (!D.s.people.length) return [head(t, 'Chores', ''), h('p', { class: 'empty' }, 'Add people to config.yaml to use chores.')];
-  return [head(t, 'Chores', S.removing ? 'Tap a chore to remove it' : `${done} of ${c.chores.length} done today`, c.chores.length > 0 && quiet(S.removing ? 'Finish' : 'Remove', () => { S.removing = !S.removing; draw(); }), primary('Add chore', () => choreSheet())),
-    h('div', { class: 'people' + (S.removing ? ' removing' : '') }, D.s.people.map((p) => {
+  if (!D.s.people.length) return [head(t, 'Chores', '', primary('Add person', personSheet)), h('p', { class: 'empty' }, 'Add a person to start their chore list.')];
+  return [head(t, 'Chores', S.removing ? 'Tap what you want to remove' : `${done} of ${c.chores.length} done today`, (c.chores.length > 0 || D.s.people.some((p) => p.added)) && quiet(S.removing ? 'Finish' : 'Remove', () => { S.removing = !S.removing; draw(); }), quiet('Add person', personSheet), primary('Add chore', () => choreSheet())),
+    h('div', { class: 'people' + (S.removing ? ' removing' : ''), 'data-keep': '#people' }, D.s.people.map((p) => {
       const mine = c.chores.filter((x) => x.who === p.name), stars = c.stars[p.name] || 0;
       return h('section', { color: p.color }, h('div', { class: 'top' }, h('h2', null, p.name), h('span', null, `${mine.filter((x) => x.done).length} of ${mine.length}`)),
-        h('div', { class: 'jobs', 'data-keep': p.name }, ['Morning', 'Afternoon', 'Evening'].map((part) => { const xs = mine.filter((x) => x.part === part); return xs.length > 0 && h('div', { class: 'group' }, h('h3', null, part), xs.map((x) => tick(x.name, x.done, () => (S.removing ? confirm(`Remove “${x.name}” for ${p.name}?`, 'Stars already earned stay.', 'Remove', () => tryPost(`chores/${x.id}/remove`, {})) : tickChore(x)), p.color))); }), !mine.length && h('p', { class: 'soft' }, 'No chores today.')),
+        h('div', { class: 'jobs', 'data-keep': p.name }, ['Morning', 'Afternoon', 'Evening'].map((part) => { const xs = mine.filter((x) => x.part === part); return xs.length > 0 && h('div', { class: 'group' }, h('h3', null, part), xs.map((x) => tick(x.name, x.done, () => (S.removing ? confirm(`Remove “${x.name}” for ${p.name}?`, 'Stars already earned stay.', 'Remove', () => tryPost(`chores/${x.id}/remove`, {})) : tickChore(x)), p.color))); }), !mine.length && h('p', { class: 'soft' }, 'No chores today.'),
+          S.removing && p.added && quiet('Remove ' + p.name, () => confirm(`Remove ${p.name}?`, 'Their chore list goes too.', 'Remove', () => tryPost('people/remove', { name: p.name })))),
         p.goal > 0 && h('div', { class: 'stars' }, h('div', { class: 'count' }, icon('star', 40), String(stars), h('small', null, `of ${p.goal} stars`)), meter(stars / p.goal), stars >= p.goal ? h('button', { class: 'primary', onclick: () => confirm(`Use ${p.goal} stars?`, `${p.name}’s reward: ${p.reward || 'a treat'}.`, 'Use stars', () => tryPost('stars/use', { who: p.name })) }, 'Use stars for reward') : h('div', null, p.reward && `Reward: ${p.reward}`)));
     }))];
 }
@@ -296,6 +300,14 @@ function itemSheet(list) {
     rows: (again, input) => { const l = (D.live.lists.value || []).find((x) => x.name === list); return [['List', ...D.s.lists.map((n) => chip(n, n === list, () => { list = n; again(); }))], l?.often.length > 0 && ['Often', ...l.often.map((o) => chip(o, false, () => { input.value = o; }))]]; },
     save: async (v, input) => { await api('lists/add', { list, items: [v] }); input.value = ''; ui.setShift(true); note(`Added ${v}.`); } });
 }
+function listSheet() {
+  sheet({ title: 'Add list', hint: 'What is this list for?', ok: 'Save', rows: () => [], save: async (name) => { await api('lists/new', { name }); close(); } });
+}
+function personSheet() {
+  let stars = 0;
+  sheet({ title: 'Add person', hint: 'Name', ok: 'Save', rows: (again) => [['Reward', ...[0, 10, 15, 20, 30].map((n) => chip(n ? `${n} stars` : 'None', stars === n, () => { stars = n; again(); }))]],
+    save: async (name) => { await api('people/new', { name, stars }); close(); } });
+}
 function choreSheet() {
   const f = { who: D.s.people[0].name, part: 'Morning', repeat: 'daily' };
   sheet({ title: 'Add chore', hint: 'What needs doing?', ok: 'Save',
@@ -321,6 +333,34 @@ function displayMenu() {
     sec('Last updated', s.sync.map((x) => h('div', { class: 'sync' }, h('span', null, x.name), h('span', { class: x.error ? 'err' : '' }, x.error && x.fetched ? 'Not since ' + ago(x.fetched) : x.fetched ? ago(x.fetched) : x.error ? 'Not working yet' : 'Waiting'), x.error && h('small', null, x.error))), s.demo && h('p', { class: 'soft' }, 'Showing sample data.'))));
 }
 
+// --- doorbell and movement
+let heard = null;
+async function listen() {
+  let wait = 2000;
+  if (D.s?.alerts) {
+    try {
+      const a = await api('home/alert');
+      if (a && a.n !== heard) { heard = a.n; ring(a); }
+    } catch { wait = 5000; }
+  }
+  setTimeout(listen, wait);
+}
+function ring(a) {
+  if (isNight(now()) && !a.night) return;
+  if (a.sound) chime();
+  if (S.dialog) return note(a.name); // never close something that is being typed
+  S.nightNow = false; S.touched = Date.now();
+  if (a.camera) house.watch({ id: a.camera, name: a.name });
+  else dialog({ view: () => box('info', '', h('h2', { class: 'title ringing' }, icon('bell', 48), a.name), h('div', { class: 'acts' }, primary('OK', close, null))) });
+}
+function chime() {
+  try {
+    const c = new AudioContext();
+    [[0, 659], [0.45, 523]].forEach(([at, hz]) => { const o = c.createOscillator(), g = c.createGain(); o.frequency.value = hz; g.gain.setValueAtTime(0.4, c.currentTime + at); g.gain.exponentialRampToValueAtTime(0.001, c.currentTime + at + 1.2); o.connect(g).connect(c.destination); o.start(c.currentTime + at); o.stop(c.currentTime + at + 1.3); });
+    setTimeout(() => c.close(), 3000);
+  } catch { /* no sound on this screen */ }
+}
+
 // --- once a second: a cheap look at the clock; everything else only when the minute changes
 setInterval(() => {
   if (!D.s) return;
@@ -328,4 +368,4 @@ setInterval(() => {
   if ((S.screen !== 'home' && S.screen !== 'full' || S.dialog || S.paused) && idle > D.s.idle * 60000 && !(S.dialog?.stay > Date.now())) { S.screen = 'home'; S.dialog = null; S.paused = false; S.removing = false; draw(); }
   if (t.time !== minute) { minute = t.time; draw(); }
 }, 1000);
-D.start();
+D.start(); listen();

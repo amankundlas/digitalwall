@@ -32,7 +32,8 @@ photos:
 calendar_refresh_minutes: 10
 
 # Used when demo is false. Three kinds:
-#   google  two-way. "account" is a nickname you choose; sign in at /setup.
+#   google  two-way. Easiest is to add accounts at /setup, with no line here. Use a line for extra
+#           calendars; /setup shows each one ready to copy.
 #   ical    view only. "url_env" is the NAME of a line in .env that holds the link.
 #   local   kept on the frame only.
 calendars:
@@ -43,16 +44,17 @@ calendars:
 #  - {name: iCloud, color: "#7FD1AE", type: ical, url_env: ICLOUD_CALENDAR}
 #  - {name: Work, color: "#C6C1CF", type: ical, url_env: OUTLOOK_CALENDAR}
 
-# For chores. "stars" and "reward" are optional.
+# For chores. "stars" and "reward" are optional. People can also be added on the Chores screen.
 people:
   - {name: Maya, color: "#B79CF2", stars: 20, reward: Picks the movie}
   - {name: Leo, color: "#7FD1AE", stars: 15, reward: Ice cream trip}
   - {name: Mom, color: "#F2C14E"}
   - {name: Dad, color: "#74B9F5"}
 
-lists: [Groceries, To-do, Costco]   # the first one gets store aisles and meal ingredients
+# The first one gets store aisles and meal ingredients. More can be added on the Lists screen.
+lists: [Groceries, To-do, Costco]
 
-# Thermostats, cameras, lights, locks and more, through Home Assistant. The setup page lists what you can add.
+# Thermostats, cameras, lights, speakers, locks and more, through Home Assistant. The setup page lists what you can add.
 home_assistant:
   url: ""                # e.g. http://host.docker.internal:8123
   doors_need_pin: false  # true asks for the PIN before unlocking a door or opening a garage
@@ -60,5 +62,11 @@ home_assistant:
 #    - {id: climate.downstairs, name: Downstairs}
 #    - {id: camera.front_door, name: Front door}
 #    - light.kitchen
+#    - {id: media_player.kitchen, name: Kitchen speaker, room: Kitchen}   # "room" is optional and groups the screen
+  # A doorbell or movement, shown on the wall within seconds. "camera" must also be under devices.
+  # night: false keeps it from lighting a dark screen. sound: true plays a chime.
+  alerts: []
+#    - {id: event.front_door_chime, name: Someone is at the door, camera: camera.front_door, sound: true}
+#    - {id: event.driveway_motion, name: Movement in the driveway, night: false}
 
 allowed_hosts: []        # only if you open the frame by a custom name, e.g. [frame.example.com]
