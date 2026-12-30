@@ -16,7 +16,7 @@ CREATE TABLE IF NOT EXISTS meals(day TEXT NOT NULL, slot TEXT NOT NULL, name TEX
 CREATE TABLE IF NOT EXISTS dishes(name TEXT PRIMARY KEY, ingredients TEXT NOT NULL DEFAULT '[]', uses INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY, cal TEXT NOT NULL, uid TEXT NOT NULL, recurrence_id TEXT NOT NULL DEFAULT '', title TEXT NOT NULL, start TEXT NOT NULL, minutes INTEGER NOT NULL, all_day INTEGER NOT NULL, rrule TEXT NOT NULL DEFAULT '', UNIQUE(cal, uid, recurrence_id));
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS photos(key TEXT PRIMARY KEY, source TEXT NOT NULL, w INTEGER NOT NULL, h INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS photos(key TEXT PRIMARY KEY, source TEXT NOT NULL, w INTEGER NOT NULL, h INTEGER NOT NULL, taken INTEGER NOT NULL DEFAULT 0);
 """
 
 AISLES = {
@@ -55,6 +55,8 @@ class Store:
         self.db.row_factory = sqlite3.Row
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.executescript(SCHEMA)
+        if "taken" not in {r["name"] for r in self.db.execute("PRAGMA table_info(photos)")}:  # made before photos had dates
+            self.db.execute("ALTER TABLE photos ADD COLUMN taken INTEGER NOT NULL DEFAULT 0")
         self.db.commit()
         self.revs = {}
 
