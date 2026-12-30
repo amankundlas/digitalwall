@@ -119,7 +119,8 @@ def test_camera_picture(client, pretend):
     assert c.get("/api/home/picture/camera.yard").status_code == 404
 
 
-@pytest.mark.parametrize("bad", ["devices: [kitchen]", "devices: [sun.sun]", "devices: [light.a, light.a]", "url: homeassistant.local", "devices: [5]", "alerts: [light.a]", "alerts: [{id: event.bell, camera: camera.a}]"])
+@pytest.mark.parametrize("bad", ["devices: [kitchen]", "devices: [sun.sun]", "devices: [light.a, light.a]", "url: homeassistant.local", "devices: [5]", "alerts: [light.a]", "alerts: [{id: event.bell, camera: camera.a}]",
+                                 "devices: [{id: light.a, pin: true}]", "devices: [{id: camera.a, pin: 'yes'}]", "devices: [{id: camera.a, pin: true}], alerts: [{id: event.bell, camera: camera.a}]"])
 def test_bad_settings_are_explained(make_cfg, bad):
     with pytest.raises(config.ConfigError, match="home_assistant"):
         make_cfg("home_assistant: {" + bad + "}")
@@ -251,3 +252,30 @@ def test_a_doorbell_shows_once_and_old_presses_do_not(make_cfg, pretend, monkeyp
     later = home.time.monotonic() + 31
     monkeypatch.setattr(home.time, "monotonic", lambda: later)
     assert web.get("/api/home/alert").json is None
+
+
+def test_a_locked_camera_shows_nothing_without_the_pin(make_cfg, pretend, monkeypatch):
+    from app import server
+    cfg = f"home_assistant: {{url: 'http://127.0.0.1:{pretend.server_port}', devices: [{{id: camera.yard, pin: true}}, camera.open]}}"
+    app = create_app(make_cfg(cfg, HOME_ASSISTANT_TOKEN=KEY, FRAME_PIN="4321"), background=False)
+    house, c, other = app.frame["home"], app.test_client(), app.test_client()
+    monkeypatch.setattr(house, "live_options", lambda eid: {"configuration": {}})
+    monkeypatch.setattr(house, "live_start", lambda eid, offer: {"live": "x"})
+    ways = lambda who, eid="camera.yard": [who.get(f"/api/home/picture/{eid}").status_code, who.get(f"/api/home/live/{eid}").status_code, who.post(f"/api/home/live/{eid}", json={"offer": "v=0"}).status_code]
+    assert ways(c) == [401] * 3 and ways(c, "camera.open")[1:] == [200, 200] and ways(c, "camera.other") == [404] * 3
+    assert [d["pin"] for d in c.get("/api/home").json["devices"]] == [True, False]
+    assert c.post("/api/pin", json={"pin": "0000"}).status_code == 409 and ways(c) == [401] * 3
+    now = server.time.monotonic()
+    monkeypatch.setattr(server.time, "monotonic", lambda: now)
+    c.post("/api/pin", json={"pin": "4321"})
+    assert ways(c) == [200] * 3 and ways(other) == [401] * 3  # one screen's PIN does not unlock another
+    now += 200
+    assert ways(c) == [200] * 3
+    now += 101  # watching does not stretch the five minutes
+    assert ways(c) == [401] * 3
+
+
+def test_a_locked_camera_stays_locked_when_no_pin_is_set(make_cfg, pretend):
+    cfg = f"home_assistant: {{url: 'http://127.0.0.1:{pretend.server_port}', devices: [{{id: camera.yard, pin: true}}]}}"
+    c = create_app(make_cfg(cfg, HOME_ASSISTANT_TOKEN=KEY), background=False).test_client()
+    assert c.post("/api/pin", json={"pin": ""}).status_code == 409 and c.get("/api/home/picture/camera.yard").status_code == 401

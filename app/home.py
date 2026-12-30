@@ -142,7 +142,7 @@ class Home:
             kind = KINDS[d["id"].split(".")[0]]
             state = s.get("state", "missing")
             row = {"id": d["id"], "kind": kind, "name": d.get("name") or s.get("friendly_name") or d["id"], "state": state, "ok": state not in ("unavailable", "unknown", "missing") or kind in ("scene", "camera") and state == "unknown",
-                   "pin": self.pin_doors and (kind, "on") in NEEDS_PIN and not is_shade(d["id"], s), "room": str(d.get("room") or "")}
+                   "pin": self.locked(d["id"]) or self.pin_doors and (kind, "on") in NEEDS_PIN and not is_shade(d["id"], s), "room": str(d.get("room") or "")}
             if kind == "climate":
                 row |= {"now": s.get("current_temperature"), "set": s.get("temperature"), "low": s.get("target_temp_low"), "high": s.get("target_temp_high"), "step": s.get("target_temp_step") or 1, "min": s.get("min_temp"), "max": s.get("max_temp"),
                         "modes": [m for m in s.get("hvac_modes", []) if m in ("off", "heat", "cool", "heat_cool", "auto")], "action": s.get("hvac_action"), "humidity": s.get("current_humidity"), "eco": s.get("preset_mode") == "eco", "has_eco": "eco" in s.get("preset_modes", [])}
@@ -176,6 +176,10 @@ class Home:
     # --- changing
     def needs_pin(self, eid, action):
         return self.pin_doors and (KINDS[self._known(eid).split(".")[0]], action) in NEEDS_PIN and not is_shade(eid, self.states.get(eid, {}))
+
+    def locked(self, eid):
+        """A camera that shows nothing, still or live, until the PIN is entered."""
+        return self.by_id[self._known(eid)].get("pin") is True
 
     def _known(self, eid):
         if eid not in self.by_id:
@@ -385,7 +389,7 @@ def check(spec, error):
     """Reads the home_assistant part of config.yaml."""
     if spec["url"] and urlparse(str(spec["url"])).scheme not in ("http", "https"):
         raise error("config.yaml: home_assistant.url should look like http://host.docker.internal:8123")
-    seen = set()
+    seen, locked = set(), set()
     for i, d in enumerate(spec["devices"]):
         d = {"id": d} if isinstance(d, str) else d
         eid = str((d or {}).get("id", "")) if isinstance(d, dict) else ""
@@ -393,6 +397,10 @@ def check(spec, error):
             raise error(f"config.yaml: home_assistant device {i + 1} needs an id such as light.kitchen. The setup page lists them.")
         if eid in seen:
             raise error(f"config.yaml: {eid} is listed twice under home_assistant.")
+        if "pin" in d and (not isinstance(d["pin"], bool) or not eid.startswith("camera.")):
+            raise error(f"config.yaml: home_assistant device {eid}: pin is for cameras only, and should be true or false.")
+        if d.get("pin"):
+            locked.add(eid)
         seen.add(eid)
         spec["devices"][i] = d
     for i, a in enumerate(spec["alerts"]):
@@ -401,6 +409,8 @@ def check(spec, error):
             raise error(f"config.yaml: home_assistant alert {i + 1} needs an id such as event.front_door_chime. The setup page lists them.")
         if a.get("camera") and (a["camera"] not in seen or not str(a["camera"]).startswith("camera.")):
             raise error(f"config.yaml: the camera for {eid} should also be listed under home_assistant, devices.")
+        if a.get("camera") in locked:
+            raise error(f"config.yaml: home_assistant alert {eid} would show a camera that needs the PIN. Take pin off that camera, or camera off the alert.")
 
 
 class SampleHome(Home):

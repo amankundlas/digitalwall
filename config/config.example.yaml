@@ -61,6 +61,7 @@ home_assistant:
   devices: []
 #    - {id: climate.downstairs, name: Downstairs}
 #    - {id: camera.front_door, name: Front door}
+#    - {id: camera.nursery, name: Nursery, pin: true}   # shows nothing until the PIN is entered
 #    - light.kitchen
 #    - {id: media_player.kitchen, name: Kitchen speaker, room: Kitchen}   # "room" is optional and groups the screen
   # A doorbell or movement, shown on the wall within seconds. "camera" must also be under devices.

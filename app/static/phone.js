@@ -39,10 +39,10 @@ function calendar(t) {
     S.days < 60 && h('button', { class: 'quiet', onclick: () => { S.days = Math.min(60, S.days + 23); draw(); } }, 'Show more days')];
 }
 function unlock(then) {
-  if (!D.s.pin_set) { S.note = 'Set FRAME_PIN in .env to change calendars here.'; return draw(true); }
+  if (!D.s.pin_set) { S.note = 'Set FRAME_PIN in .env first.'; return draw(true); }
   if (D.s.unlocked * 1000 > Date.now() - D.ok + 3000) return then();
-  const pin = h('input', { type: 'password', inputmode: 'numeric', autocomplete: 'off', maxlength: 4, 'aria-label': 'Calendar PIN' });
-  open(() => [formHead('Calendar PIN'), h('p', { class: 'soft' }, 'Unlocks calendar changes for 5 minutes.'), h('form', { onsubmit: async (e) => { e.preventDefault(); if (await send('pin', { pin: pin.value })) { D.s.unlocked = 300; D.ok = Date.now(); then(); } else { pin.value = ''; pin.focus(); } } }, pin, h('button', { class: 'primary', type: 'submit' }, 'Unlock'))]);
+  const pin = h('input', { type: 'password', inputmode: 'numeric', autocomplete: 'off', maxlength: 4, 'aria-label': 'PIN' });
+  open(() => [formHead('Enter the PIN'), h('p', { class: 'soft' }, 'Unlocks calendar changes and locked cameras for 5 minutes.'), h('form', { onsubmit: async (e) => { e.preventDefault(); if (await send('pin', { pin: pin.value })) { D.s.unlocked = 300; D.ok = Date.now(); then(); } else { pin.value = ''; pin.focus(); } } }, pin, h('button', { class: 'primary', type: 'submit' }, 'Unlock'))]);
   pin.focus();
 }
 function eventForm(e) {

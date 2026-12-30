@@ -1,4 +1,4 @@
-import { h, icon, sky, api, Data, now, nowMs, plus, weekday, say, longDay, shortDay, toMins, fromMins, clock, when, evTime, isBar, ago, lengthText } from './common.js';
+import { h, icon, SKY, sky, api, Data, now, nowMs, plus, weekday, say, longDay, shortDay, toMins, fromMins, clock, when, evTime, isBar, ago, lengthText } from './common.js';
 import { Slideshow } from './slideshow.js';
 import { Devices } from './devices.js';
 
@@ -130,36 +130,35 @@ function homeView(t) {
       S.paused && [h('button', { class: 'glass prev', 'aria-label': 'Previous photo', onclick: () => show.step(-1) }, icon('left', 38, 2.6)), h('button', { class: 'glass next', 'aria-label': 'Next photo', onclick: () => show.step(1) }, icon('right', 38, 2.6)),
         h('div', { class: 'glass-row' }, h('button', { class: 'glass wide', onclick: () => { S.paused = false; draw(); } }, icon('play', 28, 2.4), 'Play'), h('button', { class: 'glass wide', onclick: go('full') }, icon('full', 28, 2.4), 'Full screen'))],
       h('button', { class: 'glass fold', 'aria-label': small.on ? 'Show calendar' : 'Hide calendar', onclick: () => { small.on = !small.on; draw(); } }, icon(small.on ? 'left' : 'right', 34, 2.6))),
-    small.on ? !S.paused && pill(t) : h('section', { class: 'panel', 'aria-label': 'Today and this week' },
+    small.on ? !S.paused && ambient(t) : h('section', { class: 'panel', 'aria-label': 'Today and this week' },
       h('div', { class: 'now' }, h('div', { class: 'clock' }, h('span', null, a), h('small', null, b)), w?.now && h('div', { class: 'wx' }, sky(w.now), h('span', null, temp(w.now.temp)))),
       h('div', { class: 'date' }, h('h1', null, longDay(t.date)), late ? h('span', null, 'Offline') : today && h('span', null, `${temp(today.hi)} / ${temp(today.lo)}`)),
       h('div', { class: 'days' }, days),
       h('div', { class: 'tiles' }, tile('meal', 'Dinner', dinner || 'Not set', go('meals')), tile('star', 'Chores', `${chores.filter((c) => c.done).length} of ${chores.length}`, go('chores')), tile('list', buy?.name || 'List', String((buy?.items || []).filter((i) => !i.done).length), go('lists')))),
   ].filter(Boolean);
 }
-function pill(t) {
-  const w = D.s.weather?.now; let next = null;
-  for (const [day, list] of Object.entries(D.live.week.value || {})) {
-    const e = list.find((x) => x.from && (day > t.date || x.from > t.time));
-    if (e) { next = `Next: ${e.title}, ${day === t.date ? '' : say(day, { weekday: 'short' }) + ' '}${when(e.from)}`; break; }
-  }
-  return h('div', { class: 'pill' }, h('span', { class: 'time' }, clockText(t)), h('div', null, longDay(t.date) + (w ? `, ${temp(w.temp)}` : ''), next && h('div', { class: 'cut' }, next)));
+// The clock over full-size photos: no box, just the time, the date and the weather.
+function ambient(t) {
+  const w = D.s.weather?.now, d = D.s.weather?.days[t.date];
+  return h('div', { class: 'ambient' }, h('div', { class: 'time' }, clockText(t)), h('div', { class: 'on-day' }, longDay(t.date)),
+    (w || d) && h('div', { class: 'outside' }, w && [sky(w, 60), h('span', { class: 'deg' }, temp(w.temp)), h('span', null, SKY[w.kind])], d && h('span', { class: 'range' }, `${temp(d.hi)} / ${temp(d.lo)}`)));
 }
-const fullView = (t) => [h('button', { class: 'cover', 'aria-label': 'Back to home', onclick: go('home') }), pill(t)];
+const fullView = (t) => [h('button', { class: 'cover', 'aria-label': 'Back to home', onclick: go('home') }), ambient(t)];
 
 // --- calendar
+const sunday = (day) => plus(day, -weekday(day)); // a week always runs Sunday to Saturday
 function calHead(t, title, move) {
-  const any = D.s.calendars.some((c) => c.edit), week = S.screen === 'week', here = week ? S.from === t.date : S.month === t.date.slice(0, 8) + '01';
-  return [head(t, title, '', h('div', { class: 'arrows' }, chip('Today', here, () => { if (week) S.from = t.date; else S.month = null; draw(); }), round('Earlier', 'left', () => move(-1)), round('Later', 'right', () => move(1))),
-    h('div', { class: 'seg' }, chip('Week', S.screen === 'week', go('week')), chip('Month', S.screen === 'month', () => { S.month = null; go('month')(); })), any && primary('Add event', () => guard(() => eventSheet(null, S.screen === 'week' ? S.from || t.date : t.date)))),
+  const any = D.s.calendars.some((c) => c.edit), week = S.screen === 'week', here = week ? S.from === sunday(t.date) : S.month === t.date.slice(0, 8) + '01';
+  return [head(t, title, '', h('div', { class: 'arrows' }, chip('Today', here, () => { if (week) S.from = sunday(t.date); else S.month = null; draw(); }), round('Earlier', 'left', () => move(-1)), round('Later', 'right', () => move(1))),
+    h('div', { class: 'seg' }, chip('Week', S.screen === 'week', go('week')), chip('Month', S.screen === 'month', () => { S.month = null; go('month')(); })), any && primary('Add event', () => guard(() => eventSheet(null, week && !here ? S.from : t.date)))),
   h('div', { class: 'filters' }, D.s.calendars.map((c) => chip(c.name, !S.off.has(c.name), () => { S.off.has(c.name) ? S.off.delete(c.name) : S.off.add(c.name); localStorage.setItem('hidden', JSON.stringify([...S.off])); draw(); }, c.color)))];
 }
 const visible = (list) => (list || []).filter((e) => !S.off.has(calOf(e).name));
 function weekView(t) {
-  if (!S.from || S.from < '2000') S.from = t.date;
-  const data = S.from === t.date ? D.live.week.value : D.want('events', `events?start=${S.from}&days=7`, 'events');
-  const meals = S.from === t.date ? D.live.meals.value : D.want('weekmeals', `meals?start=${S.from}`, 'meals'), last = plus(S.from, 6);
-  const title = S.from === t.date ? 'This week' : `${say(S.from, { month: 'short', day: 'numeric' })} to ${say(last, { month: 'short', day: 'numeric' })}`;
+  if (!S.from || S.from < '2000') S.from = sunday(t.date);
+  const data = D.want('events', `events?start=${S.from}&days=7`, 'events');
+  const meals = D.want('weekmeals', `meals?start=${S.from}`, 'meals'), last = plus(S.from, 6);
+  const title = S.from === sunday(t.date) ? 'This week' : `${say(S.from, { month: 'short', day: 'numeric' })} to ${say(last, { month: 'short', day: 'numeric' })}`;
   return [...calHead(t, title, (n) => { S.from = plus(S.from, n * 7); draw(); }),
     h('div', { class: 'cols' }, Array.from({ length: 7 }, (_, i) => plus(S.from, i)).map((day) => {
       const w = D.s.weather?.days[day], dinner = meals?.days[day]?.dinner;
@@ -175,7 +174,7 @@ function monthView(t) {
   const move = (n) => { S.month = n > 0 ? plus(S.month, len) : plus(S.month, -1).slice(0, 8) + '01'; draw(); };
   const grid = h('div', { class: 'month r' + rows }, Array.from({ length: rows * 7 }, (_, i) => plus(start, i)).map((day) => {
     const list = visible(data?.[day]), some = list.length > max ? list.slice(0, max - 1) : list;
-    return h('button', { class: (day.slice(0, 7) !== S.month.slice(0, 7) ? 'out ' : '') + (day < t.date ? 'past ' : '') + (day === t.date ? 'today' : ''), 'aria-label': longDay(day), onclick: () => { S.from = day; S.screen = 'week'; draw(); } },
+    return h('button', { class: (day.slice(0, 7) !== S.month.slice(0, 7) ? 'out ' : '') + (day < t.date ? 'past ' : '') + (day === t.date ? 'today' : ''), 'aria-label': longDay(day), onclick: () => { S.from = sunday(day); S.screen = 'week'; draw(); } },
       h('span', { class: 'num' }, String(+day.slice(8))), some.map((e) => h('span', { class: 'bar', color: calOf(e).color }, e.title)), list.length > max && h('span', { class: 'bar more' }, `+${list.length - max + 1} more`));
   }));
   return [...calHead(t, say(S.month, { month: 'long', year: 'numeric' }), move), h('div', { class: 'names' }, Array.from({ length: 7 }, (_, i) => h('span', null, say(plus(start, i), { weekday: 'long' })))), grid];
@@ -236,7 +235,7 @@ function mealBox(day, slot, name) {
 const box = (cls, small, ...kids) => h('div', { class: 'scrim', onclick: (e) => { if (e.target === e.currentTarget) close(); } }, h('div', { class: 'dialog ' + cls, role: 'dialog', 'aria-label': small }, h('div', { class: 'bar-top' }, h('span', null, small), round('Close', 'x', close)), kids));
 function confirm(title, text, ok, act) { dialog({ view: () => box('info', '', h('h2', { class: 'title' }, title), h('p', null, text), h('div', { class: 'acts' }, primary(ok, () => { close(); act(); }, null), quiet('Cancel', close))) }); }
 function guard(then) {
-  if (!D.s.pin_set) return note('Set FRAME_PIN in .env to change calendars here.');
+  if (!D.s.pin_set) return note('Set FRAME_PIN in .env first.');
   if (D.s.unlocked * 1000 > Date.now() - D.ok + 3000) return then();
   pinPad(then);
 }
@@ -248,7 +247,7 @@ function pinPad(then) {
     if (pin.length === 4) { busy = true; redraw(); try { await api('pin', { pin }); D.s.unlocked = 300; D.ok = Date.now(); S.dialog = null; then(); return; } catch (e) { err = e.message; } pin = ''; busy = false; }
     redraw();
   };
-  dialog({ keys: (e) => (/^\d$/.test(e.key) ? press(e.key) : e.key === 'Backspace' && press('del')), view: () => box('pin', '', h('h2', null, 'Calendar PIN'), h('p', { class: err ? 'err' : 'soft', role: 'status' }, err || 'Unlocks calendar changes for 5 minutes. Lists and chores never need it.'), h('div', { class: 'dots' }, [0, 1, 2, 3].map((i) => h('i', { class: i < pin.length ? 'on' : '' }))),
+  dialog({ keys: (e) => (/^\d$/.test(e.key) ? press(e.key) : e.key === 'Backspace' && press('del')), view: () => box('pin', '', h('h2', null, 'Enter the PIN'), h('p', { class: err ? 'err' : 'soft', role: 'status' }, err || 'Unlocks calendar changes and locked cameras for 5 minutes.'), h('div', { class: 'dots' }, [0, 1, 2, 3].map((i) => h('i', { class: i < pin.length ? 'on' : '' }))),
     h('div', { class: 'pad' }, ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'del'].map((k) => (k ? h('button', { class: k === 'del' ? 'plain' : '', 'aria-label': k === 'del' ? 'Delete' : k, onclick: () => press(k) }, k === 'del' ? '⌫' : k) : h('span'))))) });
 }
 addEventListener('keydown', (e) => S.dialog?.keys?.(e));
