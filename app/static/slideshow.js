@@ -6,7 +6,8 @@ export class Slideshow {
   set(slides) {
     const key = JSON.stringify(slides);
     if (key === this.key) return;
-    const seen = this.slides[this.at]?.photos[0];
+    const seen = this.fresh ? null : this.slides[this.at]?.photos[0]; // a new order starts from its first photo
+    this.fresh = false;
     this.key = key; this.slides = slides; this.ready = null;
     this.at = slides.findIndex((s) => s.photos[0] === seen);
     if (this.at < 0) this.step(1); else this.plan();

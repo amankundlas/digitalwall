@@ -18,7 +18,7 @@ from .calendars import Calendars, EditError
 from .google_auth import Accounts
 from .home import Home, HomeError, SampleHome
 from .net import FetchError
-from .photos import Photos
+from .photos import ORDERS, Photos
 from .store import Store
 from .weather import Weather
 
@@ -230,7 +230,7 @@ def create_app(cfg, background=True):
             sync.insert(0, {"name": "Google calendars", "fetched": min((g["fetched"] or 0 for g in bad or google), default=0) or None, "error": bad[0]["error"] if bad else None})
         return jsonify(
             boot=boot, version=version, now=round(time.time() * 1000), today=now.date().isoformat(), tz=cfg["timezone"], clock=cfg["clock"], demo=cfg["demo"],
-            revs=store.revs, theme=saved.get("theme", cfg["display"]["theme"]), seconds=saved.get("seconds", cfg["photos"]["seconds"]),
+            revs=store.revs, theme=saved.get("theme", cfg["display"]["theme"]), seconds=saved.get("seconds", cfg["photos"]["seconds"]), order=saved.get("order", "mixed"),
             night=cfg["night"], idle=cfg["display"]["idle_minutes"], crossfade=cfg["display"]["crossfade"], hide_mouse=cfg["display"]["hide_mouse"],
             weather=weather.view(), sync=[*sync, *photos.status(), weather.status(), *([house.status()] if house.on else [])], devices=house.on, alerts=bool(house.on and house.alerts), people=people(), lists=lists(),
             calendars=[{"key": c.key, "name": c.name, "color": c.spec["color"], "edit": bool(c.can_edit)} for c in calendars.all],
@@ -243,7 +243,7 @@ def create_app(cfg, background=True):
             abort(400)
         return jsonify(calendars.days(day(request.args.get("start")), count))
 
-    app.add_url_rule("/api/photos", "slides", lambda: jsonify(photos.slides(local_now().date())))
+    app.add_url_rule("/api/photos", "slides", lambda: jsonify(photos.slides(local_now().date(), store.settings().get("order", "mixed"))))
     app.add_url_rule("/api/lists", "lists", lambda: jsonify([{**l, "added": l["name"] not in set_lists} for l in store.lists(lists())]))
     app.add_url_rule("/api/chores", "chores", lambda: jsonify(store.chores(local_now().date(), people())))
     app.add_url_rule("/api/meals", "meals", lambda: jsonify(store.meals(day(request.args.get("start")))))
@@ -256,6 +256,9 @@ def create_app(cfg, background=True):
             store.set("theme", data["theme"])
         if data.get("seconds") in SECONDS:
             store.set("seconds", data["seconds"])
+        if data.get("order") in ORDERS:
+            store.set("order", data["order"])
+            store.bump("photos")
         return jsonify(ok=True)
 
     @app.post("/api/lists/add")

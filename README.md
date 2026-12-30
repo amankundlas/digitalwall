@@ -40,7 +40,7 @@ Use either or both. Sample photos show until yours are ready.
 - **A Google Photos album:** in Google Photos, open the album, choose Share, then Create link. Put the link in `.env` as `GOOGLE_PHOTOS_ALBUM`, and set `google_albums: [GOOGLE_PHOTOS_ALBUM]` in `config.yaml`. It is checked every hour, and videos are skipped.
   - Anyone with that link can see the album.
   - Google has no official way to do this, so it could stop working one day. The frame would then keep showing the photos it has saved.
-  - Only the first 300 items are used. The first load can take several minutes.
+  - Up to 6,000 items are used. Under **Display** on the wall, choose a mix, mostly recent photos, newest or oldest first. The first load can take several minutes.
 
 If the folder is suddenly empty or missing, such as an unplugged drive, the saved copies stay on screen.
 

@@ -123,3 +123,65 @@ def test_album_keeps_photos_when_google_changes_its_page(make_cfg, monkeypatch, 
     assert "secret" not in str(p.status())
     answer["page"] = page([item(2)]).encode()  # removed from the album, so gone from the frame
     assert p.scan_albums() and len(p.slides(dt.date(2026, 1, 1))) == 1
+
+
+def test_a_long_album_is_read_to_the_end(make_cfg, monkeypatch, tmp_path):
+    import datetime as dt
+    from types import SimpleNamespace
+    photo(tmp_path / "g.jpg", (1200, 800))
+    asked, pages = [], {"two": ([item(2), item(3, video=True)], "three"), "three": ([item(4)], "")}
+
+    def fake(url, method="GET", **k):
+        if "googleusercontent" in url:
+            return (tmp_path / "g.jpg").read_bytes(), None
+        if method == "GET":
+            return page([item(1)], "two").encode(), SimpleNamespace(url="https://photos.google.com/share/AF1Qalbum?key=abc")
+        ask = json.loads(json.loads(k["data"]["f.req"])[0][0][1])
+        asked.append(ask)
+        rows, after = pages[ask[1]]
+        return (")]}'\n\n" + json.dumps([["wrb.fr", "snAcKc", json.dumps([None, rows, after])]]) + "\n").encode(), None
+
+    monkeypatch.setattr(photos, "fetch", fake)
+    cfg = make_cfg("demo: false\nphotos: {folders: [], google_albums: [ALBUM]}\n", ALBUM="https://photos.app.goo.gl/secret")
+    p = Photos(cfg, Store(cfg["data"]))
+    count = lambda: len(p.slides(dt.date(2026, 1, 1)))
+    assert p.scan_albums() and count() == 3 and p.status()[0]["error"] is None
+    assert asked == [["AF1Qalbum", "two", None, "abc"], ["AF1Qalbum", "three", None, "abc"]]
+    pages["three"] = ([], "")  # cut off part way: the last photo stays
+    assert p.scan_albums() and count() == 3 and "only part" in p.status()[0]["error"]
+    pages["two"] = ([item(2)], "")  # really gone now
+    assert p.scan_albums() and count() == 2 and p.status()[0]["error"] is None
+
+
+def test_photo_orders():
+    pics = [(f"p{i:03}", 3, 2, i) for i in range(200)]
+    keys = lambda how: [s["photos"][0] for s in arrange(pics, "seed", how)]
+    assert keys("newest") == sorted(keys("mixed"), reverse=True) and keys("oldest") == sorted(keys("mixed"))
+    assert keys("mixed") not in (keys("newest"), keys("oldest"))
+    recent, new = keys("recent"), {f"p{i:03}" for i in range(175, 200)}
+    assert set(recent) == {p[0] for p in pics} and sum(k in new for k in recent) == len(recent) * 2 // 3
+    assert all(a != b for a, b in zip(recent, recent[1:]))
+    few = arrange([("a", 2, 3, 1), *[(f"b{i}", 3, 2, 0) for i in range(30)]], "seed", "recent")
+    assert all(len(set(s["photos"])) == len(s["photos"]) for s in few)
+
+
+def test_dates_are_added_to_photos_saved_before(make_cfg, monkeypatch, tmp_path):
+    import datetime as dt
+    import sqlite3
+    photo(tmp_path / "g.jpg", (1200, 800))
+    cfg = make_cfg("demo: false\nphotos: {folders: [], google_albums: [ALBUM]}\n", ALBUM="https://photos.app.goo.gl/secret")
+    cfg["data"].mkdir(parents=True, exist_ok=True)
+    old = sqlite3.connect(cfg["data"] / "frame.db")
+    old.execute("CREATE TABLE photos(key TEXT PRIMARY KEY, source TEXT NOT NULL, w INTEGER NOT NULL, h INTEGER NOT NULL)")
+    old.commit()
+    old.close()
+    rows = [item(1), item(2), item(3)]
+    for r, day in zip(rows, (5000, 9000, 7000)):
+        r[2] = day
+    monkeypatch.setattr(photos, "fetch", lambda url, **k: ((tmp_path / "g.jpg").read_bytes() if "googleusercontent" in url else page(rows).encode(), None))
+    p = Photos(cfg, Store(cfg["data"]))
+    assert p.scan_albums()
+    p.store.x("UPDATE photos SET taken=0")
+    assert p.scan_albums() and sorted(r["taken"] for r in p.store.q("SELECT taken FROM photos")) == [5, 7, 9]
+    order = [s["photos"][0] for s in p.slides(dt.date(2026, 1, 1), "newest")]
+    assert [p.store.q("SELECT taken FROM photos WHERE key=?", k)[0]["taken"] for k in order] == [9, 7, 5]

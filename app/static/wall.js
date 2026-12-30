@@ -328,6 +328,7 @@ function displayMenu() {
   return h('div', { class: 'scrim light', onclick: (e) => { if (e.target === e.currentTarget) close(); } }, h('div', { class: 'dialog display', role: 'dialog', 'aria-label': 'Display' }, h('div', { class: 'bar-top' }, h('h2', null, 'Display'), round('Close', 'x', close)),
     sec('Light or dark', h('div', { class: 'opts' }, [['auto', 'Auto, by sunset'], ['light', 'Light'], ['dark', 'Dark']].map(([k, l]) => chip(l, s.theme === k, () => setting({ theme: k }))))),
     sec('Change photo every', h('div', { class: 'opts' }, [[15, '15 sec'], [30, '30 sec'], [60, '1 min'], [300, '5 min']].map(([k, l]) => chip(l, s.seconds === k, () => setting({ seconds: k }))))),
+    sec('Photo order', h('div', { class: 'opts' }, [['mixed', 'Mixed'], ['recent', 'Mostly recent'], ['newest', 'Newest'], ['oldest', 'Oldest']].map(([k, l]) => chip(l, s.order === k, () => { if (s.order !== k) { show.fresh = true; setting({ order: k }); } })))),
     h('div', { class: 'opts wide' }, h('button', { onclick: go('full') }, icon('full', 28), 'Full-screen photos'), h('button', { onclick: () => { S.nightNow = true; draw(); } }, icon('moon', 28), 'Night mode now')),
     sec('Last updated', s.sync.map((x) => h('div', { class: 'sync' }, h('span', null, x.name), h('span', { class: x.error ? 'err' : '' }, x.error && x.fetched ? 'Not since ' + ago(x.fetched) : x.fetched ? ago(x.fetched) : x.error ? 'Not working yet' : 'Waiting'), x.error && h('small', null, x.error))), s.demo && h('p', { class: 'soft' }, 'Showing sample data.'))));
 }
