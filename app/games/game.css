@@ -1,0 +1,14 @@
+@font-face{font-family:'Lilita One';src:url(lilita-one.woff2) format('woff2')}
+@font-face{font-family:'Hanken Grotesk';src:url(../static/fonts/hanken-grotesk.woff2) format('woff2');font-weight:100 900}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;color:#fff;color-scheme:dark;font:800 18px/1.4 'Hanken Grotesk',system-ui,sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none;touch-action:manipulation}
+h1,h2,.big{font-family:'Lilita One','Hanken Grotesk',sans-serif;font-weight:400;line-height:1;margin:0}
+h1{font-size:clamp(44px,8vw,120px)}
+p{margin:0;font-size:clamp(17px,1.8vw,26px)}
+button{font:800 clamp(16px,1.6vw,24px)/1.2 'Hanken Grotesk',system-ui,sans-serif;color:#17353a;background:#fff;border:0;border-radius:20px;padding:14px 24px;min-height:52px;cursor:pointer}
+button:focus-visible{outline:4px solid #ffd447;outline-offset:3px}
+.menu{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:22px;padding:16px;background:var(--veil)}
+.menu nav{display:flex;flex-wrap:wrap;justify-content:center;gap:14px}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+[hidden]{display:none!important}

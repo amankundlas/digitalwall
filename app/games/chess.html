@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chess</title>
+<link rel="stylesheet" href="game.css">
+<style>
+body { background: #2d4a35; --veil: rgba(24, 42, 30, .88); }
+#top { height: 70px; display: grid; place-items: center; font-size: clamp(22px, 2.6vw, 40px); }
+#board { --s: min(calc((100vw - 16px) / 8), calc((100vh - 160px) / 8)); position: absolute; top: 72px; left: 50%; transform: translateX(-50%); display: grid; grid-template-columns: repeat(8, var(--s)); border-radius: 12px; overflow: hidden; }
+#board button { all: unset; width: var(--s); height: var(--s); background: #f0dcb4; position: relative; cursor: pointer; }
+#board button.d { background: #6f9a5a; }
+#board button.last { box-shadow: inset 0 0 0 100px rgba(255, 212, 71, .45); }
+#board button.on { box-shadow: inset 0 0 0 100px rgba(255, 180, 0, .75); }
+#board button.check { box-shadow: inset 0 0 0 100px rgba(229, 38, 47, .65); }
+#board button:focus-visible { outline: 5px solid #ffd447; outline-offset: -5px; }
+#board svg { position: absolute; inset: 7%; width: 86%; height: 86%; }
+#board .can::after { content: ''; position: absolute; inset: 36%; border-radius: 50%; background: rgba(20, 40, 30, .5); }
+#board .can.has::after { inset: 4%; background: none; border: calc(var(--s) * .07) solid rgba(20, 40, 30, .5); }
+#undo { position: absolute; left: 16px; bottom: max(14px, 1.6vh); }
+</style>
+</head>
+<body>
+<div id="top" class="big"></div><div id="board"></div><button id="undo" hidden>Undo</button>
+<div class="menu" id="menu"><h1 id="title">Chess</h1><p id="msg">Tap a piece, then where it goes.</p><nav><button data-m="0">Two players</button><button data-m="1">Easy wall</button><button data-m="2">Medium wall</button><button data-m="3">Hard wall</button></nav></div>
+<script src="game.js"></script>
+<script src="chess/garbochess.js"></script>
+<script src="chess.js"></script>
+</body>
+</html>

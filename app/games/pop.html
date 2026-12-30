@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Balloon pop</title>
+<link rel="stylesheet" href="game.css">
+<style>
+body{background:#3aa4ec;--veil:rgba(16,84,146,.55)}#top{position:absolute;top:14px;left:0;right:0;text-align:center;font-size:clamp(28px,4vw,64px);text-shadow:0 3px 0 #1467a8;pointer-events:none}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="Tap the balloons"></canvas><div id="top" class="big"></div>
+<div class="menu" id="menu"><h1 id="title">Balloon pop</h1><p id="msg">Tap the balloons before they float away.</p><nav><button data-m="free">Just pop</button><button data-m="num">Count to 10</button><button data-m="abc">A to Z</button></nav></div>
+<script src="game.js"></script>
+<script src="pop.js"></script>
+</body>
+</html>

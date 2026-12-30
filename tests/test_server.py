@@ -204,3 +204,19 @@ def test_sample_mode_does_not_take_google_accounts(make_cfg):
     web.post("/api/pin", json={"pin": "1234"})
     r = web.post("/api/setup/begin", json={"name": "Mom"})
     assert r.status_code == 409 and "demo" in r.json["error"]
+
+
+def test_games_run_in_a_locked_box(make_cfg):
+    import re
+    from app.server import GAMES
+    c = server.create_app(make_cfg("demo: true\n"), background=False).test_client()
+    names = re.findall(r"\['(\w+)', '[^']+', '[^']+', '#\w{6}'\]", (GAMES.parent / "static" / "wall.js").read_text("utf-8"))
+    assert len(names) == 8
+    for name in names:
+        page = c.get("/games/2048/index.html" if name == "2048" else f"/games/{name}.html")
+        rules = page.headers["Content-Security-Policy"]
+        assert page.status_code == 200 and "sandbox allow-scripts;" in rules and "default-src 'none'" in rules and "connect-src" not in rules and "allow-same-origin" not in rules
+        assert c.get(f"/games/art/{name}.svg").status_code == 200
+        assert not re.search(r"https?://", page.get_data(as_text=True))
+    assert c.get("/games/../config.py").status_code == 404 and c.get("/games/%2e%2e/config.py").status_code == 404
+    assert "sandbox" not in c.get("/").headers["Content-Security-Policy"]

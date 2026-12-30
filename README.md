@@ -97,6 +97,12 @@ A **Devices** button then appears. Lights that can dim get a brightness slider, 
 
 If the frame cannot reach Home Assistant, a firewall on the computer may be blocking it. Allow port 8123 from Docker, or use the computer's own IP address in `url`.
 
+## Games
+
+**Games** on the wall has eight touch games: fruit slicing, memory match, balloon pop, air hockey, four in a row, pool, chess and 2048. They need no internet. Each runs in a sandbox that cannot read the calendar, photos or cameras, or use any device. A game closes after 10 minutes without a touch.
+
+2048 is by Gabriele Cirulli and the chess player is GarboChess, both under the MIT license. The license files are beside them in `app/games`.
+
 ## When something is offline
 
 The frame keeps the last good calendar, weather and photos on disk and shows them until the source is back, even after a restart. Tap **Display** to see when each one last updated and what is wrong.

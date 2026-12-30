@@ -1,0 +1,7 @@
+html, body { font-family: 'Hanken Grotesk', system-ui, sans-serif; font-size: 18px; margin: 0; padding: 0; background: #faf8ef; color: #776e65; color-scheme: light; }
+html .container { width: 500px; margin: 0; position: absolute; left: 50%; top: 2vh; transform: translateX(-50%) scale(min(1.45, calc((100vh - 100px) / 690px), calc(100vw / 520px))); transform-origin: top center; }
+html h1.title { font-size: 72px; line-height: 1; margin: 0; }
+html .above-game { margin-top: 12px; }
+html .game-intro { line-height: 40px; font-size: 18px; margin: 0; }
+html .game-container { margin-top: 18px; touch-action: none; }
+html .score-container, html .best-container { box-sizing: content-box; }
