@@ -41,7 +41,7 @@ class Pin:
             if now < self.until:
                 raise EditError("Too many wrong tries. Wait 5 minutes.")
             if not self.pin:
-                raise EditError("Set FRAME_PIN in .env to change calendars here.")
+                raise EditError("Set FRAME_PIN in .env first.")
             if not hmac.compare_digest(str(text).encode(), self.pin.encode()):
                 self.misses += 1
                 if self.misses >= 5:
@@ -188,9 +188,13 @@ def create_app(cfg, background=True):
     def missing(e):
         return jsonify(error="That is no longer there."), 404
 
-    def unlocked():
-        if not pin.left(request.cookies.get("frame_pin"), touch=True):
+    def unlocked(touch=True):
+        if not pin.left(request.cookies.get("frame_pin"), touch=touch):
             abort(401)
+
+    def may_watch(eid):
+        if house.locked(eid):
+            unlocked(touch=False)  # pictures refresh by themselves, so they must not keep it unlocked
 
     # --- pages and files
     def page(name):
@@ -384,6 +388,7 @@ def create_app(cfg, background=True):
 
     @app.get("/api/home/picture/<eid>")
     def home_picture(eid):
+        may_watch(eid)
         try:
             body, kind = house.picture(eid)
         except FetchError:
@@ -392,10 +397,12 @@ def create_app(cfg, background=True):
 
     @app.get("/api/home/live/<eid>")
     def live_options(eid):
+        may_watch(eid)
         return jsonify(house.live_options(eid))
 
     @app.post("/api/home/live/<eid>")
     def live_start(eid):
+        may_watch(eid)
         offer = request.json.get("offer")
         if not isinstance(offer, str) or not offer.startswith("v=0"):
             abort(400)

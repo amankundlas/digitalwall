@@ -36,7 +36,7 @@ function svg(tag, attrs) {
   for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
   return el;
 }
-const SKY = { clear: 'Clear', partly: 'Partly cloudy', cloudy: 'Cloudy', fog: 'Fog', rain: 'Rain', snow: 'Snow', storm: 'Thunderstorm' };
+export const SKY = { clear: 'Clear', partly: 'Partly cloudy', cloudy: 'Cloudy', fog: 'Fog', rain: 'Rain', snow: 'Snow', storm: 'Thunderstorm' };
 export function sky(w, size = 52) {
   const s = svg('svg', { viewBox: '0 0 68 64', width: size, height: Math.round(size * 0.94), role: 'img', 'aria-label': SKY[w.kind], class: 'sky' });
   const sun = (cx, cy, r) => (w.day === false ? svg('path', { d: `M${cx + r} ${cy + r * 0.3}A${r} ${r} 0 1 1 ${cx - r * 0.2} ${cy - r}a${r * 0.8} ${r * 0.8} 0 0 0 ${r * 1.2} ${r * 1.3}z`, fill: '#C9BFE6' }) : svg('circle', { cx, cy, r, fill: '#F2B632' }));

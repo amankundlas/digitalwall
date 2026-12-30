@@ -60,7 +60,7 @@ export class Devices {
     return p.img;
   }
   camera(d) {
-    return h('button', { class: 'card camera', 'aria-label': `Live view, ${d.name}`, disabled: !d.ok, onclick: () => this.watch(d) }, icon('video', 64, 1.8), d.ok && this.picture(d), h('span', { class: 'camname' }, d.name, h('small', null, d.ok ? 'Tap for live view' : 'Offline')));
+    return h('button', { class: 'card camera', 'aria-label': `Live view, ${d.name}`, disabled: !d.ok, onclick: () => (d.pin ? this.ui.unlock(() => this.watch(d)) : this.watch(d)) }, icon(d.pin ? 'lock' : 'video', 64, 1.8), d.ok && !d.pin && this.picture(d), h('span', { class: 'camname' }, d.name, h('small', null, !d.ok ? 'Offline' : d.pin ? 'Needs the PIN' : 'Tap for live view')));
   }
 
   // One change is sent when the finger lifts. The chosen value shows until the device has had time to report back.
@@ -110,14 +110,14 @@ export class Devices {
   }
 
   // Live video goes straight from the camera to this screen; the frame only makes the introduction.
-  watch(d) {
+  watch(d, tried) {
     const video = h('video', { autoplay: true, playsinline: true, muted: true }), say = h('p', { role: 'status' }, 'Starting the camera…'), sound = h('button', { class: 'quiet', hidden: true, onclick: () => { video.muted = !video.muted; sound.textContent = video.muted ? 'Sound on' : 'Sound off'; } }, 'Sound on'), again = h('button', { class: 'primary', hidden: true, onclick: () => start() }, 'Start again');
     video.muted = true;
     let pc = null, key = null, timer = null, stills = null, turn = 0;
     const stop = () => { turn++; clearTimeout(timer); clearInterval(stills); pc?.close(); pc = null; video.srcObject = null; if (key) api('home/live/stop', { live: key }).catch(() => {}); key = null; };
     const end = (text) => { stop(); say.textContent = text; say.hidden = false; again.hidden = false; sound.hidden = true; };
     const slides = (why) => { // cameras without live video still get a fresh picture every 2 seconds
-      const img = h('img', { alt: d.name }), next = () => { const n = new Image(); n.onload = () => { img.src = n.src; if (!img.parentNode) { video.replaceWith(img); say.hidden = true; } }; n.onerror = () => { if (!img.parentNode) end(why); }; n.src = `/api/home/picture/${d.id}?t=${Date.now()}`; };
+      const img = h('img', { alt: d.name }), next = () => { const n = new Image(); n.onload = () => { img.src = n.src; if (!img.parentNode) { video.replaceWith(img); say.hidden = true; } }; n.onerror = () => { if (!img.parentNode) end(why); else if (d.pin) { img.replaceWith(video); end('The live view stopped.'); } }; n.src = `/api/home/picture/${d.id}?t=${Date.now()}`; };
       next(); stills = setInterval(next, 2000);
     };
     const start = async () => {
@@ -140,7 +140,7 @@ export class Devices {
         for (const c of got.candidates) await conn.addIceCandidate(c).catch(() => {});
         timer = setTimeout(() => end('Live view stops after 5 minutes.'), 290000);
         setTimeout(() => { if (mine === turn && !say.hidden && !video.currentTime) end('No picture arrived from the camera.'); }, 20000);
-      } catch (e) { if (mine === turn) { pc?.close(); slides(e.message || 'The camera did not start.'); } }
+      } catch (e) { if (mine === turn) { pc?.close(); if (e.status === 401) { if (tried) return end('Close this and enter the PIN again.'); stop(); return this.ui.unlock(() => this.watch(d, true)); } slides(e.message || 'The camera did not start.'); } }
     };
     this.ui.live(d.name, h('div', { class: 'live' }, video, say, h('div', { class: 'livebtns' }, sound, again)), stop);
     start();
