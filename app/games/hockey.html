@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Air hockey</title>
+<link rel="stylesheet" href="game.css">
+<style>
+body{background:#8f1d17;--veil:rgba(80,12,8,.72)}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="Air hockey table"></canvas>
+<div class="menu" id="menu"><h1 id="title">Air hockey</h1><p id="msg">Drag your paddle. First to 7 wins.</p><nav><button data-m="2">Two players</button><button data-m="1">Play the wall</button></nav></div>
+<script src="game.js"></script>
+<script src="hockey.js"></script>
+</body>
+</html>

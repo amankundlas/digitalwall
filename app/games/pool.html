@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pool</title>
+<link rel="stylesheet" href="game.css">
+<style>
+body { background: #1d2f3a; --veil: rgba(16, 28, 36, .84); }
+#top { position: absolute; inset: 0 0 auto; height: 64px; display: grid; place-items: center; font-size: clamp(20px, 2.4vw, 38px); pointer-events: none; }
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="Pool table. Pull back and let go to shoot."></canvas><div id="top" class="big"></div>
+<div class="menu" id="menu"><h1 id="title">Pool</h1><p id="msg">Pull back anywhere, then let go to shoot. Clear your color, then the black.</p><nav><button data-m="2">Two players</button><button data-m="1">Play the wall</button></nav></div>
+<script src="game.js"></script>
+<script src="pool.js"></script>
+</body>
+</html>

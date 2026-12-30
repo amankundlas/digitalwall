@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Four in a row</title>
+<link rel="stylesheet" href="game.css">
+<style>
+body{background:#17353a;--veil:rgba(12,34,38,.86)}#top{height:86px;display:grid;place-items:center;font-size:clamp(24px,3vw,46px)}
+#board{position:absolute;top:92px;left:50%;transform:translateX(-50%);--s:min(calc((100vw - 24px)/7),calc((100vh - 190px)/6));display:grid;grid-template-columns:repeat(7,var(--s));background:#1778c8;border-radius:28px;overflow:hidden}
+#board button{all:unset;cursor:pointer;display:block}#board button:focus-visible{background:#2b8fe0}#board i{display:block;width:var(--s);height:var(--s);padding:9%}#board i::before{content:'';display:block;height:100%;border-radius:50%;background:#0f5a99}
+#board .a::before{background:#ff5a6e;box-shadow:inset 0 0 0 calc(var(--s)*.07) #d63c50}#board .b::before{background:#ffd447;box-shadow:inset 0 0 0 calc(var(--s)*.07) #dcae12}#board .win::before{box-shadow:inset 0 0 0 calc(var(--s)*.09) #fff}
+@media(prefers-reduced-motion:no-preference){#board .new::before{animation:d .32s ease-in}@keyframes d{from{transform:translateY(calc(var(--n)*-100% - 120%))}}}
+</style>
+</head>
+<body>
+<div id="top" class="big"></div><div id="board"></div><div class="menu" id="menu"><h1 id="title">Four in a row</h1><p id="msg">Tap a column to drop a disc. Line up four.</p><nav><button data-m="2">Two players</button><button data-m="1">Play the wall</button></nav></div>
+<script src="game.js"></script>
+<script src="four.js"></script>
+</body>
+</html>

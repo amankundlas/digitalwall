@@ -24,6 +24,9 @@ from .weather import Weather
 
 log = logging.getLogger("frame")
 STATIC = Path(__file__).parent / "static"
+GAMES = Path(__file__).parent / "games"
+# Games run on their own: no reading or changing anything on the wall, no storage and no other addresses.
+GAME_RULES = "sandbox allow-scripts; default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'"
 HOME_NAMES = (".local", ".lan", ".home", ".home.arpa", ".internal", ".localdomain")
 UNLOCK = 300
 SECONDS = (15, 30, 60, 300)
@@ -168,7 +171,7 @@ def create_app(cfg, background=True):
 
     @app.after_request
     def headers(r):
-        r.headers["Content-Security-Policy"] = "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+        r.headers["Content-Security-Policy"] = GAME_RULES if request.path.startswith("/games/") else "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
         r.headers["X-Content-Type-Options"] = "nosniff"
         r.headers["Referrer-Policy"] = "no-referrer"
         r.headers.setdefault("Cache-Control", "no-store")
@@ -205,10 +208,20 @@ def create_app(cfg, background=True):
     app.add_url_rule("/setup", "setup", lambda: page("setup.html"))
     app.add_url_rule("/health", "health", lambda: jsonify(ok=True))
 
+    @app.get("/games/<path:name>")
+    def game_file(name):
+        r = send_from_directory(GAMES, name)
+        r.headers["Cache-Control"] = "no-cache"
+        if name.endswith(".woff2"):
+            r.headers["Access-Control-Allow-Origin"] = "*"  # a sandboxed page counts as another site, and fonts need this
+        return r
+
     @app.get("/static/<path:name>")
     def static_file(name):
         r = send_from_directory(STATIC, name)
         r.headers["Cache-Control"] = "public, max-age=31536000, immutable" if request.args.get("v") == version or name.startswith("fonts/") else "no-cache"
+        if name.startswith("fonts/"):
+            r.headers["Access-Control-Allow-Origin"] = "*"
         return r
 
     @app.get("/photo/<name>")

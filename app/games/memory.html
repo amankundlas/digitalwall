@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Memory match</title>
+<link rel="stylesheet" href="game.css">
+<style>
+body{background:#5b2a7c;--veil:#5b2a7c}
+#top{display:flex;justify-content:center;gap:12px;height:84px;align-items:center;padding:8px 12px}
+#top div{padding:6px 18px;border-radius:16px;background:#7a3fa0;font-size:clamp(15px,1.6vw,24px)}#top .on{background:#ffd447;color:#3a1656}
+#grid{position:absolute;inset:88px 12px 92px;display:grid;gap:clamp(8px,1vw,18px);justify-content:center;align-content:center}
+#grid button{padding:0;min-height:0;border-radius:18%/14%;background:#ffd447;width:var(--w);height:calc(var(--w)*1.16);display:grid;place-items:center}
+#grid button::before{content:'?';font:400 calc(var(--w)*.5)/1 'Lilita One',sans-serif;color:#d9a800}
+#grid .up{background:#fff}#grid .up::before{content:none}#grid svg{width:78%;display:none}#grid .up svg{display:block}#grid .got{background:#e6d2f5;opacity:.45}
+</style>
+</head>
+<body>
+<div id="top"></div><div id="grid"></div>
+<div class="menu" id="menu"><h1 id="title">Memory match</h1><p id="msg">Find the pairs. A match gets another turn.</p><nav id="who"><button data-n="1">1 player</button><button data-n="2">2 players</button><button data-n="3">3 players</button><button data-n="4">4 players</button></nav></div>
+<script src="game.js"></script>
+<script src="memory.js"></script>
+</body>
+</html>

@@ -5,8 +5,8 @@ import { Devices } from './devices.js';
 const saved = () => { try { return JSON.parse(localStorage.getItem('hidden') || '[]'); } catch { return []; } };
 const S = { screen: 'home', from: null, month: null, off: new Set(saved()), paused: false, dialog: null, nightNow: false, touched: Date.now(), removing: false };
 const small = { get on() { try { return localStorage.getItem('calendar') === 'hidden'; } catch { return !!this.now; } }, set on(v) { this.now = v; try { localStorage.setItem('calendar', v ? 'hidden' : 'shown'); } catch { /* lasts until the page reloads */ } } }; // each screen remembers its own choice
-const stage = h('div', { id: 'stage' }), photoBox = h('div', { id: 'photos' }), body = h('div', { id: 'body' }), rail = h('nav', { id: 'rail', 'aria-label': 'Screens' }), layer = h('div', { id: 'layer' }), night = h('button', { id: 'night', 'aria-label': 'Wake the screen', onclick: wake });
-stage.append(photoBox, body, rail, layer, night);
+const stage = h('div', { id: 'stage' }), photoBox = h('div', { id: 'photos' }), body = h('div', { id: 'body' }), rail = h('nav', { id: 'rail', 'aria-label': 'Screens' }), layer = h('div', { id: 'layer' }), arena = h('div', { id: 'arena', hidden: true }), night = h('button', { id: 'night', 'aria-label': 'Wake the screen', onclick: wake });
+stage.append(photoBox, body, rail, arena, layer, night);
 document.body.append(stage);
 const show = new Slideshow(photoBox);
 const D = new Data(changed);
@@ -36,7 +36,7 @@ function wake() { S.nightNow = false; S.touched = Date.now(); S.screen = 'home';
 
 function isNight(t) {
   if (S.nightNow) return true;
-  const n = D.s.night; if (!n.enabled || Date.now() < S.touched + 60000) return false;
+  const n = D.s.night; if (!n.enabled || Date.now() < S.touched + (S.game ? 600000 : 60000)) return false;
   const a = toMins(n.start), b = toMins(n.end);
   return a <= b ? t.mins >= a && t.mins < b : t.mins >= a || t.mins < b;
 }
@@ -54,6 +54,7 @@ function draw() {
   waiting = false;
   if (drawnDialog && drawnDialog !== S.dialog) { drawnDialog.gone?.(); }
   if (S.screen === 'devices' !== house.showing) S.screen === 'devices' ? house.show() : house.hide();
+  if (S.game && S.screen !== 'games') closeGame();
   const t = now(), dark = isNight(t), home = S.screen === 'home', full = S.screen === 'full';
   document.documentElement.dataset.theme = theme(t);
   document.documentElement.classList.toggle('no-mouse', D.s.hide_mouse);
@@ -65,6 +66,7 @@ function draw() {
   show.fade = D.s.crossfade; show.seconds = D.s.seconds;
   show.run(!dark && (home || full) && !S.paused);
   if (dark) {
+    closeGame();
     S.dialog?.gone?.(); S.dialog = null; house.hide(); if (S.screen === 'devices') S.screen = 'home';
     const [a] = clock(t.time), k = t.mins % 10; // drifts a little so it never marks the screen
     night.replaceChildren(h('span', { class: 'big' }, a), h('span', { class: 'day' }, longDay(t.date)));
@@ -75,7 +77,7 @@ function draw() {
   const keep = {};
   if (lastBody === S.screen) body.querySelectorAll('[data-keep]').forEach((e) => { keep[e.dataset.keep] = [e.scrollTop, e.scrollLeft]; });
   body.className = 'scr-' + S.screen;
-  body.replaceChildren(...[{ home: homeView, full: fullView, week: weekView, month: monthView, lists: listsView, chores: choresView, meals: mealsView, devices: (t2) => [head(t2, 'Devices', ''), h('div', { class: 'house', 'data-keep': 'house' }, house.view())] }[S.screen](t)].flat());
+  body.replaceChildren(...[{ home: homeView, full: fullView, week: weekView, month: monthView, lists: listsView, chores: choresView, meals: mealsView, games: gamesView, devices: (t2) => [head(t2, 'Devices', ''), h('div', { class: 'house', 'data-keep': 'house' }, house.view())] }[S.screen](t)].flat());
   body.querySelectorAll('[data-keep]').forEach((e) => { [e.scrollTop, e.scrollLeft] = keep[e.dataset.keep] || [0, 0]; });
   lastBody = S.screen;
   drawRail();
@@ -88,7 +90,7 @@ function drawRail() {
   const b = (ic, label, on, act) => h('button', { onclick: act, 'aria-current': on ? 'page' : null }, icon(ic, 32), label);
   rail.replaceChildren(...[
     b('home', 'Home', S.screen === 'home', go('home')), b('cal', 'Calendar', S.screen === 'week' || S.screen === 'month', go('week')), b('star', 'Chores', S.screen === 'chores', go('chores')),
-    b('list', 'Lists', S.screen === 'lists', go('lists')), b('meal', 'Meals', S.screen === 'meals', go('meals')), D.s.devices && b('bulb', 'Devices', S.screen === 'devices', go('devices')), h('i', { class: 'grow' }),
+    b('list', 'Lists', S.screen === 'lists', go('lists')), b('meal', 'Meals', S.screen === 'meals', go('meals')), D.s.devices && b('bulb', 'Devices', S.screen === 'devices', go('devices')), b('game', 'Games', S.screen === 'games', go('games')), h('i', { class: 'grow' }),
     b(light ? 'moon' : 'sun', light ? 'Dark' : 'Light', false, () => setting({ theme: light ? 'dark' : 'light' })), b('more', 'Display', false, () => dialog({ view: displayMenu, live: true }))].filter(Boolean));
 }
 async function setting(o) { Object.assign(D.s, o); redraw(); await tryPost('settings', o); }
@@ -183,6 +185,22 @@ function openEvent(e, day) {
   if (e.editable) return guard(() => eventSheet(e));
   dialog({ view: () => box('info', calOf(e).name, h('h2', { class: 'title' }, e.title), h('p', null, longDay(day)), h('p', null, isBar(e) ? 'All day' : [e.from && when(e.from), e.until && when(e.until)].filter(Boolean).join(' to ')), e.location && h('p', null, e.location), h('p', { class: 'soft' }, 'View only here. Change it in its own calendar app.')) });
 }
+
+// --- games: each runs in a sandboxed frame of its own, outside the parts that are redrawn every minute
+const GAMES = [['fruit', 'Fruit slice', '1 or 2 players', '#0B6E74'], ['memory', 'Memory match', '1 to 4 players', '#7A3FA0'], ['pop', 'Balloon pop', 'Little kids', '#1778C8'], ['hockey', 'Air hockey', '1 or 2 players', '#C92F26'],
+  ['four', 'Four in a row', '1 or 2 players', '#17353A'], ['pool', 'Pool', '1 or 2 players', '#0F6B4D'], ['chess', 'Chess', '1 or 2 players', '#2D4A35'], ['2048', '2048', '1 player', '#8A6D4F']];
+const gamesView = (t) => [head(t, 'Games', ''), h('div', { class: 'games' }, GAMES.map(([id, name, who, color]) => h('button', { color, onclick: () => openGame(id, name) }, h('img', { src: `/games/art/${id}.svg`, alt: '' }), h('b', null, name), h('span', null, who))))];
+function openGame(id, name) {
+  const f = document.createElement('iframe');
+  f.setAttribute('sandbox', 'allow-scripts'); f.title = name; f.name = localStorage.getItem('game-' + id) || '{}'; f.src = id === '2048' ? '/games/2048/index.html' : `/games/${id}.html`;
+  S.game = id; arena.replaceChildren(f, h('button', { class: 'leave', onclick: () => { closeGame(); draw(); } }, icon('left', 26, 2.8), 'All games')); arena.hidden = false; f.focus();
+}
+function closeGame() { S.game = null; arena.hidden = true; arena.replaceChildren(); }
+addEventListener('message', (e) => {
+  if (!S.game || e.source !== arena.querySelector('iframe')?.contentWindow) return;
+  S.touched = Date.now();
+  if (typeof e.data?.save === 'string' && e.data.save.length < 20000) localStorage.setItem('game-' + S.game, e.data.save);
+});
 
 // --- lists
 function listsView(t) {
@@ -365,7 +383,7 @@ function chime() {
 setInterval(() => {
   if (!D.s) return;
   const t = now(), idle = Date.now() - S.touched;
-  if ((S.screen !== 'home' && S.screen !== 'full' || S.dialog || S.paused) && idle > D.s.idle * 60000 && !(S.dialog?.stay > Date.now())) { S.screen = 'home'; S.dialog = null; S.paused = false; S.removing = false; draw(); }
+  if ((S.screen !== 'home' && S.screen !== 'full' || S.dialog || S.paused) && idle > (S.game ? Math.max(10, D.s.idle) : D.s.idle) * 60000 && !(S.dialog?.stay > Date.now())) { S.screen = 'home'; S.dialog = null; S.paused = false; S.removing = false; draw(); }
   if (t.time !== minute) { minute = t.time; draw(); }
 }, 1000);
 D.start(); listen();
